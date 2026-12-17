@@ -1,0 +1,5 @@
+task,model,folds,mae,mse,rmse,r2,accuracy,precision,recall,f1,roc_auc,average_precision
+regression,RandomForestRegressor,chronological 5-fold,18.621470,1400.339709,37.421113,0.390367,,,,,,
+regression,RandomForestRegressor,shuffled 5-fold,10.688690,1031.850822,32.122435,0.542449,,,,,,
+classification,RandomForestClassifier,chronological 5-fold,,,,,0.731544,0.552524,0.653739,0.598885,0.784481,0.614393
+classification,RandomForestClassifier,shuffled 5-fold,,,,,0.779546,0.616731,0.748548,0.676276,0.857792,0.734115
