@@ -1,4 +1,29 @@
 {
+  "search": {
+    "task": "regression",
+    "model": "LinearRegression",
+    "method": "RandomizedSearchCV",
+    "search_space": {
+      "model__fit_intercept": [
+        true,
+        false
+      ],
+      "model__positive": [
+        true,
+        false
+      ]
+    },
+    "settings_in_space": 4,
+    "settings_tried": 4,
+    "scoring": "neg_mean_absolute_error",
+    "selection_metric": "mae",
+    "selection_direction": "minimize",
+    "cv": "chronological 5-fold on booking date (TimeSeriesSplit over booking days)",
+    "training_rows": 40852,
+    "seed": 42,
+    "note": "scores are negative MAE: the best score is the one closest to zero",
+    "note_backfill": "search record added in the final review from the tune.py search space; the search itself was not rerun"
+  },
   "best_params_": {
     "model__positive": false,
     "model__fit_intercept": true
