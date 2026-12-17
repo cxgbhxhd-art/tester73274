@@ -8,12 +8,9 @@ import pandas as pd
 from sklearn.base import clone
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.linear_model import LinearRegression
-from sklearn.neighbors import KNeighborsRegressor
 from sklearn.neural_network import MLPRegressor
 from sklearn.pipeline import Pipeline
-from sklearn.svm import SVR
 from sklearn.tree import DecisionTreeRegressor
-from xgboost import XGBRegressor
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
@@ -21,7 +18,6 @@ if str(REPO_ROOT) not in sys.path:
 
 from src.evaluation.metrics import regression_metrics
 from src.preprocessing.pipeline import build_preprocessor
-from src.tuning.sample_fit import SampledRegressor, configured_rows
 from src.tuning.search import _chronological_folds, _load_config, _training_booking_dates
 
 TASK = "regression"
@@ -38,8 +34,7 @@ def make_estimator(name, seed):
     """One untuned estimator. Every setting is the library default except where a comment says otherwise.
 
     `n_jobs=-1` only uses the machine's cores and `max_iter` is raised only so the solver
-    converges; neither is tuning. SVR is wrapped in `SampledRegressor` because its kernel
-    matrix does not fit all 40,852 training rows in memory (see `src/tuning/sample_fit.py`).
+    converges; neither is tuning.
     """
     if name == "LinearRegression":
         return LinearRegression()
@@ -47,12 +42,6 @@ def make_estimator(name, seed):
         return DecisionTreeRegressor(random_state=seed)
     if name == "RandomForestRegressor":
         return RandomForestRegressor(random_state=seed, n_jobs=-1)
-    if name == "KNeighborsRegressor":
-        return KNeighborsRegressor(n_jobs=-1)
-    if name == "SVR":
-        return SampledRegressor(estimator=SVR(kernel="rbf"), rows=configured_rows(), seed=seed)
-    if name == "XGBRegressor":
-        return XGBRegressor(random_state=seed, n_jobs=-1, verbosity=0)
     if name == "MLPRegressor":
         return MLPRegressor(random_state=seed, max_iter=400)
     raise ValueError(f"Unknown regression model: {name}")
@@ -117,7 +106,9 @@ def ranked_tuned(config=None):
     """
     config = config or _load_config()
     results = pd.read_csv(REPO_ROOT / "outputs" / f"results_{TASK}.csv")
-    tuned = results[results["stage"] == "tuned"]
+    # The results file keeps every row ever recorded, so the rule ranks only the models this
+    # pipeline runs: the list in config.yaml.
+    tuned = results[(results["stage"] == "tuned") & results["model"].isin(model_names(config))]
     if tuned.empty:
         raise ValueError("Run src/regression/tune.py first: no tuned rows found")
     selection = config["tasks"][TASK]["selection"]

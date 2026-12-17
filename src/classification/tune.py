@@ -45,20 +45,6 @@ SEARCH_SPACES = {
         "model__max_features": ["sqrt", 0.5],
         "model__class_weight": [None, "balanced"],
     },
-    "GaussianNB": {
-        "model__var_smoothing": [1e-9, 1e-8, 1e-7, 1e-6, 1e-5],
-    },
-    "KNeighborsClassifier": {
-        "model__n_neighbors": [5, 15, 35, 75],
-        "model__weights": ["uniform", "distance"],
-        "model__p": [1, 2],
-    },
-    # SVC sits inside SampledClassifier, so its settings are named estimator__<name>.
-    "SVC": {
-        "model__estimator__C": [0.1, 1, 10, 100],
-        "model__estimator__gamma": ["scale", "auto", 0.01],
-        "model__estimator__class_weight": [None, "balanced"],
-    },
     "XGBClassifier": {
         "model__n_estimators": [100, 200, 400],
         "model__max_depth": [3, 4, 6],
@@ -66,25 +52,14 @@ SEARCH_SPACES = {
         "model__subsample": [0.8, 1.0],
         "model__min_child_weight": [1, 5],
     },
-    "MLPClassifier": {
-        "model__hidden_layer_sizes": [(64,), (128,), (64, 32), (128, 64)],
-        "model__alpha": [1e-4, 1e-2, 1e-1],
-        "model__learning_rate_init": [1e-3, 5e-3],
-    },
 }
 
 # Settings sampled per model. A random search never tries more settings than exist.
-# The new candidates get fewer settings than the forest's 12 because each of their fits
-# costs more: one fit of SVC, MLP or KNN takes seconds to a minute, not a fraction of one.
 N_ITER = {
     "LogisticRegression": 12,
     "DecisionTreeClassifier": 25,
     "RandomForestClassifier": 12,
-    "GaussianNB": 5,
-    "KNeighborsClassifier": 6,
-    "SVC": 5,
     "XGBClassifier": 10,
-    "MLPClassifier": 6,
 }
 
 
@@ -135,7 +110,9 @@ def refit_and_log(name, params, config, X, y, folds):
 def selected_model(config):
     """The tuned model with the best F1 in results_classification.csv, and its best settings."""
     results = pd.read_csv(REPO_ROOT / "outputs" / f"results_{TASK}.csv")
-    tuned = results[results["stage"] == "tuned"]
+    # The results file keeps every row ever recorded, so the rule ranks only the models this
+    # pipeline runs: the list in config.yaml.
+    tuned = results[(results["stage"] == "tuned") & results["model"].isin(model_names(config))]
     if tuned.empty:
         raise ValueError("Run src/classification/tune.py first: no tuned rows found")
     selection = config["tasks"][TASK]["selection"]

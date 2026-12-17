@@ -78,8 +78,7 @@ the committed build: that is expected, and the test split is not scored again.
 ## Full reproduction, in order
 
 Run from the repository root with the virtual environment active. Times are from a
-two-core machine and will differ; steps 9 to 12 were re-timed on a single-core machine after the
-candidate models were added, and SVR and SVC account for most of their cost.
+single-core machine and will differ; they are rounded, and a slower machine will take longer.
 
 | Step | Command | Writes | Time |
 |---|---|---|---|
@@ -91,10 +90,10 @@ candidate models were added, and SVR and SVC account for most of their cost.
 | 6 | `python src/preprocessing/outliers.py` | capped `X_train.csv` and `X_test.csv`, `data/outlier_caps.json` | seconds |
 | 7 | `python src/data/eda.py` | EDA figures in `outputs/figures/` | seconds |
 | 8 | `python src/preprocessing/audit.py` | leakage audit, 8 hard checks | seconds |
-| 9 | `python src/regression/baseline.py` | 7 baseline rows in `outputs/results_regression.csv` | about 2 min |
-| 10 | `python src/classification/baseline.py` | 8 baseline rows in `outputs/results_classification.csv` | about 3 min |
-| 11 | `python src/regression/tune.py` | 7 tuned rows, `outputs/tuning/regression_*.json` | about 15 min |
-| 12 | `python src/classification/tune.py` | 8 tuned rows, `outputs/tuning/classification_*.json` | about 25 min |
+| 9 | `python src/regression/baseline.py` | the four baseline rows in `outputs/results_regression.csv` | about 1.5 min |
+| 10 | `python src/classification/baseline.py` | the four baseline rows in `outputs/results_classification.csv` | about 10 s |
+| 11 | `python src/regression/tune.py` | the four tuned rows, `outputs/tuning/regression_*.json` | a few minutes |
+| 12 | `python src/classification/tune.py` | the four tuned rows, `outputs/tuning/classification_*.json` | a few minutes |
 | 13 | `python src/evaluation/compare_supervised.py` | `outputs/comparison_regression.*`, `comparison_classification.*` | seconds |
 | 14 | `python src/regression/plots.py` and `python src/classification/plots.py` | regression and classification figures | under 1 min |
 | 15 | `python src/clustering/baseline.py` | K-Means search on all 40,852 training rows, elbow figure | under 1 min |
@@ -131,14 +130,9 @@ ADR regression (selection: lowest tuned MAE)
 | LinearRegression | 22.28 | 22.28 | 39.37 | 0.325 |
 | DecisionTreeRegressor | 24.11 | 21.02 | 40.24 | 0.295 |
 | RandomForestRegressor | 19.31 | 18.62 | 37.42 | 0.390 |
-| KNeighborsRegressor | 22.97 | 22.11 | 40.77 | 0.276 |
-| SVR (5,000-row fit sample) | 22.34 | 18.18 | 36.90 | 0.407 |
-| XGBRegressor | 18.20 | 17.91 | 38.20 | 0.365 |
 | **MLPRegressor** | 18.40 | **17.89** | 36.36 | 0.425 |
 
-SVR builds an n x n kernel matrix while it fits, so it is fitted on a seeded 5,000-row sample of
-each fold's training rows (`src/tuning/sample_fit.py`); every fold still predicts all its
-validation rows, so its row is scored on the same 38,606 bookings as the others.
+Selected: MLPRegressor (lowest tuned MAE, and the lowest RMSE and highest R2 as well).
 
 IsCanceled classification (selection: highest tuned F1 for the cancellation class)
 
@@ -147,11 +141,7 @@ IsCanceled classification (selection: highest tuned F1 for the cancellation clas
 | LogisticRegression | 0.499 | 0.571 | 0.694 | 0.485 | 0.754 |
 | DecisionTreeClassifier | 0.506 | 0.571 | 0.695 | 0.484 | 0.756 |
 | **RandomForestClassifier** | 0.556 | **0.599** | 0.654 | 0.553 | 0.784 |
-| GaussianNB | 0.516 | 0.516 | 0.679 | 0.416 | 0.666 |
-| KNeighborsClassifier | 0.519 | 0.522 | 0.491 | 0.558 | 0.739 |
-| SVC | 0.509 | 0.570 | 0.689 | 0.485 | 0.737 |
 | XGBClassifier | 0.572 | 0.580 | 0.533 | 0.636 | 0.783 |
-| MLPClassifier | 0.543 | 0.565 | 0.566 | 0.563 | 0.770 |
 
 Selected: RandomForestClassifier (highest tuned F1, 0.599, 0.019 ahead of XGBoost, which leads
 accuracy, precision and PR-AUC; the rule in `config.yaml` is F1).

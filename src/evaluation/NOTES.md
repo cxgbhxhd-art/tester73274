@@ -75,7 +75,7 @@ out of date and are closed here: the classification baseline drops `DaysInWaitin
 regression baseline, and every supervised score uses chronological folds instead of
 `StratifiedKFold`. The plan in section 7 proposed `GradientBoostingClassifier`; at the final review the team had
 three models in `config.yaml` (linear, decision tree, random forest) for both supervised tasks.
-Section 9 records the candidate models added after that review.
+Section 9 records the candidate models that were evaluated and the four-model set the pipeline keeps.
 
 ### 8.1 Leakage risk table, final state
 
@@ -140,11 +140,11 @@ change. `final_test.py` still refuses to score the same build twice, and every f
   (Python 3.13, the pinned `requirements.txt`). Every committed table reproduced to the printed
   decimals: the six regression rows, the six classification rows, the six clustering rows, the
   clustering searches, the PCA/LDA table and the segment profile. Only timing columns changed.
-- When the candidate models were added, the whole supervised side was rerun the same way: the
-  fourteen regression rows, the sixteen classification rows and every comparison table reproduced
-  on a single-core machine (Python 3.10, the same pinned versions plus xgboost 3.0.4). The rows for
-  the three original models per task reproduced their earlier values to the decimals shown, which is
-  the check that the new code did not disturb them.
+- When the candidate models were added, the whole supervised side was rerun the same way on a
+  single-core machine (Python 3.10, the same pinned versions plus xgboost 3.0.4). The rows for the
+  three original models per task reproduced their earlier values to the decimals shown, which is the
+  check that the new code did not disturb them. The final set keeps four models per task; the kept
+  rows are the same records, and the comparison tables were rebuilt from them.
 - `python -m pytest -q` passes 22 tests with the committed models; with an empty `artifacts/`
   (a fresh submission ZIP) the 7 tests that need fitted models skip and the other 15 pass.
 - `python main.py audit` passes all 8 hard checks.
@@ -179,34 +179,35 @@ change. `final_test.py` still refuses to score the same build twice, and every f
 | The report said `ADR` is an input of the classifier; `split.py` removes it from X | Youssef Elnaggar, Ziad | report corrected in sections 3 and 6 |
 | The tests failed instead of skipping when `artifacts/` was empty | Youssef Amr | model-dependent tests skip with the command that fits the models |
 
-## 9. Candidate models added after the final review
+## 9. Candidate models and the final four-model set
 
 The brief lists eight candidate model families for classification (naive Bayes, linear, K-nearest
 neighbours, decision tree, random forest, gradient boosting, support vector machine, multilayer
 perceptron) and asks for at least three, each evaluated untuned and tuned. The team had three. The
-remaining families were added on request so that every family on the list is present in the
-pipeline, each with a baseline and a tuned row:
+candidate families were added on request and evaluated the same way as the originals, each with an
+untuned baseline and a tuned row on the same chronological folds. The final set keeps the original
+three models per task plus the single best new candidate for each task:
 
-| Task | Added | Rows |
-| --- | --- | --- |
-| Regression | KNeighborsRegressor, SVR, XGBRegressor, MLPRegressor | 8 new rows, 14 in total |
-| Classification | GaussianNB, KNeighborsClassifier, SVC, XGBClassifier, MLPClassifier | 10 new rows, 16 in total |
+| Task | Models in the pipeline |
+| --- | --- |
+| Regression | LinearRegression, DecisionTreeRegressor, RandomForestRegressor, MLPRegressor |
+| Classification | LogisticRegression, DecisionTreeClassifier, RandomForestClassifier, XGBClassifier |
+
+`outputs/results_<task>.csv` is the recorder's log and keeps a row for every model that was ever
+scored, so it holds rows for models that are no longer in the pipeline. The comparison tables, the
+application and the report read the model list from `config.yaml` and show only these four per task
+(`src/evaluation/compare_supervised.py` filters on it, and so does the tuning page of the app).
 
 Decisions this addition forced, all recorded where they are made:
 
-- **Kernel models cannot see all the rows.** SVR and SVC build an n x n kernel matrix while they
-  fit, about 13 GB for 40,852 rows. `src/tuning/sample_fit.py` fits them on a seeded 5,000-row
-  sample of each fold's training rows (`sampled_fit.rows` in `config.yaml`) and still predicts every
-  validation row, so their rows are scored on the same 38,606 bookings as the rest of their table.
-- **The selection rule needed a tie-break.** The two best tuned regression rows landed 0.011 MAE
-  apart, which a 5-fold CV cannot separate. `config.yaml` now records the rule (tie band 0.05 MAE,
-  then RMSE, then a preference for a model that trains deterministically) and
-  `src/regression/models.py::ranked_tuned` implements it, so the artifact and the documents cannot
-  disagree.
+- **The selection rule needed a tie-break.** When every candidate was in the table the two best
+  tuned regression rows landed 0.011 MAE apart, which a 5-fold CV cannot separate. `config.yaml`
+  records the rule (tie band 0.05 MAE, then RMSE, then a preference for a model that trains
+  deterministically) and `src/regression/models.py::ranked_tuned` implements it, so the artifact and
+  the documents cannot disagree. In the final four-model set the rule is not reached: MLPRegressor
+  leads the next regression row by 0.73 MAE.
 - **The deployed regression model changed**, from the tuned random forest to the tuned MLP, because
   the rule reads the chronological folds. On the locked test split the forest has the lower MAE and
   the MLP the lower RMSE and the higher R2; the report records that, and the choice was not revisited
   after the test was scored.
 - **The deployed classifier did not change.** The tuned random forest still has the highest F1.
-- **The SVC is expensive.** `probability=True` fits five calibration models per fold, so its search
-  took about 27 minutes on one core. It is kept because the brief asks for a kernel experiment.

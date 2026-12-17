@@ -1,14 +1,6 @@
 seed: 42
 cv_folds: 5
 
-# SVR and SVC build an n x n kernel matrix while they fit, which costs O(n^2) memory:
-# all 40,852 training rows would need about 13 GB. Those two models are fitted on a
-# representative sample of each fold's training rows (src/tuning/sample_fit.py) and
-# still predict every validation row, so their scores cover the same rows as the other
-# models. Agglomerative clustering samples for the same reason.
-sampled_fit:
-  rows: 5000
-
 paths:
   data:
     raw: data/H2.csv
@@ -38,9 +30,6 @@ tasks:
       - LinearRegression
       - DecisionTreeRegressor
       - RandomForestRegressor
-      - KNeighborsRegressor
-      - SVR
-      - XGBRegressor
       - MLPRegressor
     selection:
       metric: mae
@@ -61,11 +50,7 @@ tasks:
       - LogisticRegression
       - DecisionTreeClassifier
       - RandomForestClassifier
-      - GaussianNB
-      - KNeighborsClassifier
-      - SVC
       - XGBClassifier
-      - MLPClassifier
     selection:
       metric: f1
       direction: maximize

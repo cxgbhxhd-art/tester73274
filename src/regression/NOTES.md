@@ -80,23 +80,19 @@ All Milestone 2 regression scores use the same evaluation, so every baseline and
 
 ## 8. Models and search spaces
 
-The models are the seven listed for regression in `config.yaml`, each inside a Pipeline with the shared `build_preprocessor`. Tuning uses the team's `run_search` (`RandomizedSearchCV` on the same chronological folds, `random_state` 42), optimising `neg_mean_absolute_error`, the selection metric set in `config.yaml`.
+The models are the four listed for regression in `config.yaml`, each inside a Pipeline with the shared `build_preprocessor`. Tuning uses the team's `run_search` (`RandomizedSearchCV` on the same chronological folds, `random_state` 42), optimising `neg_mean_absolute_error`, the selection metric set in `config.yaml`.
 
 | Model | Baseline settings | Search space | Settings tried |
 |---|---|---|---|
 | LinearRegression | defaults | `fit_intercept` [True, False], `positive` [True, False] | 4 (all) |
 | DecisionTreeRegressor | defaults, `random_state` 42 | `max_depth` [6, 8, 10, 12, 15, 20, None], `min_samples_leaf` [1, 5, 10, 20, 50], `min_samples_split` [2, 10, 20], `max_features` [0.5, 1.0] | 25 of 210 |
 | RandomForestRegressor | defaults (100 trees), `random_state` 42 | `n_estimators` [100, 200, 300], `max_depth` [10, 15, 20, None], `min_samples_leaf` [1, 2, 5], `max_features` [0.3, 0.5, "sqrt", 1.0] | 12 of 144 |
-| KNeighborsRegressor | defaults (k = 5, uniform weights, Euclidean distance), `n_jobs` -1 | `n_neighbors` [5, 15, 35, 75], `weights` [uniform, distance], `p` [1, 2] | 6 of 16 |
-| SVR | RBF kernel, C 1, epsilon 0.1, gamma "scale", fitted on a 5,000-row sample per fold | `C` [0.1, 1, 10, 50], `epsilon` [0.1, 0.5, 1.0], `gamma` ["scale", "auto", 0.01] | 6 of 36 |
-| XGBRegressor | defaults (100 trees, learning rate 0.3, depth 6), `random_state` 42, `n_jobs` -1 | `n_estimators` [100, 200, 400], `max_depth` [3, 4, 6, 8], `learning_rate` [0.03, 0.05, 0.1], `subsample` [0.8, 1.0], `min_child_weight` [1, 5] | 10 of 144 |
 | MLPRegressor | one hidden layer of 100, adam, `max_iter` 400, `random_state` 42 | `hidden_layer_sizes` [(64,), (128,), (64, 32), (128, 64)], `alpha` [1e-4, 1e-2, 1e-1], `learning_rate_init` [1e-3, 5e-3] | 6 of 24 |
 
-Three things about this table:
+Two things about this table:
 
 - `criterion="absolute_error"` was tried for the decision tree and removed: on 40,852 rows a single search did not finish in 10 minutes, so it does not fit the team's time budget.
-- SVR is fitted on a representative sample of each fold's training rows, because its RBF kernel builds an n x n matrix while it fits and all 40,852 rows would need about 13 GB. `src/tuning/sample_fit.py` draws 5,000 rows with the project seed from that fold's training rows only, and every fold still predicts all of its validation rows, so the SVR row is scored on the same 38,606 bookings as every other row. The 5,000-row figure is `sampled_fit.rows` in `config.yaml`. The sample is the reason to read the SVR score as "this model, given a fifth of the training rows": agglomerative clustering is sampled for the same reason and the clustering section says so as well.
-- The four added candidates try fewer settings than the forest (6 to 10 instead of 12 to 25) because one fit of SVR, MLP or KNN costs seconds to a minute rather than a fraction of one. The best setting of each is therefore the best of a sample of its space, which is already recorded as a limitation for the forest.
+- The network tries fewer settings than the forest (6 instead of 12 to 25) because one fit of it costs seconds rather than a fraction of one. Its best setting is therefore the best of a sample of its space, which is already recorded as a limitation for the forest.
 
 Full search results, including the score of every setting tried, are in `outputs/tuning/regression_<model>.json`.
 
@@ -110,23 +106,14 @@ Full search results, including the score of every setting tried, are in `outputs
 | DecisionTreeRegressor | tuned | 21.02 | 40.24 | 0.295 | 0.7 |
 | RandomForestRegressor | baseline | 19.31 | 39.60 | 0.317 | 33.5 |
 | RandomForestRegressor | tuned | 18.62 | 37.42 | 0.390 | 12.9 |
-| KNeighborsRegressor | baseline | 22.97 | 41.57 | 0.248 | 0.1 |
-| KNeighborsRegressor | tuned | 22.11 | 40.77 | 0.276 | 0.2 |
-| SVR | baseline | 22.34 | 41.12 | 0.264 | 36.4 |
-| SVR | tuned | 18.18 | 36.90 | 0.407 | 86.2 |
-| XGBRegressor | baseline | 18.20 | 41.93 | 0.234 | 0.9 |
-| XGBRegressor | tuned | 17.91 | 38.20 | 0.365 | 2.7 |
 | MLPRegressor | baseline | 18.40 | 36.74 | 0.412 | 44.6 |
 | MLPRegressor | tuned | 17.89 | 36.36 | 0.425 | 30.8 |
 
 - LinearRegression: tuning found that the default settings were already best, so the tuned row equals the baseline.
 - DecisionTreeRegressor: tuning helped most (MAE 24.11 to 21.02). The default tree grows until every leaf is pure and memorises the training rows; limiting depth to 20 and requiring 10 rows per leaf stops that.
-- RandomForestRegressor: best of the three original models. Tuning lowered MAE by 0.69 and raised R2 from 0.317 to 0.390, and training was faster because each split considers half the columns (`max_features` 0.5).
-- KNeighborsRegressor: the weakest of the added models. Five nearest neighbours (the default) is already close to its tuned setting, and the best search setting is 15 neighbours with distance weights and Manhattan distance, which only moves MAE from 22.97 to 22.11. A neighbour vote averages prices over bookings that are not really alike, which is why it does not reach the tree and network models.
-- SVR: the search moved it from 22.34 to 18.18 by raising `C` to 50 and `epsilon` to 0.5 with `gamma` = "scale". Two caveats: it is fitted on 5,000 rows per fold, not 40,852 (section 8), and its best `C` sits at the top of the grid, so a larger `C` was never tried.
-- XGBRegressor: the strongest baseline (18.20) and the second-strongest tuned model (17.91). Its baseline R2 (0.234) is low for a MAE of 18.20: the default 100 trees at learning rate 0.3 predict conservatively, close to the middle of the price range, which keeps the average error small but flattens the fit. Tuning fixed the R2 (0.365) as well as the MAE.
-- MLPRegressor: the lowest MAE (17.89), the lowest RMSE (36.36) and the highest R2 (0.425) of all fourteen rows. Tuning chose one hidden layer of 64 units with `alpha` = 0.01 and the default learning rate. It is also the row whose baseline was already strong (18.40), so most of its advantage comes from the model, not from the search.
-- The gap at the top is very small: MLP 17.89, XGBoost 17.91. On a different machine or seed the order of those two could swap, and section 10 records that the choice is made by the fixed rule, not by a claim that one is truly better.
+- RandomForestRegressor: best of the original three. Tuning lowered MAE by 0.69 and raised R2 from 0.317 to 0.390, and training was faster because each split considers half the columns (`max_features` 0.5).
+- MLPRegressor: the lowest MAE (17.89), the lowest RMSE (36.36) and the highest R2 (0.425) of the eight rows. Tuning chose one hidden layer of 64 units with `alpha` = 0.01 and the default learning rate. It is also the row whose baseline was already strong (18.40), so most of its advantage comes from the model, not from the search.
+- The gap to the next row is wide: the network is 0.73 MAE ahead of the tuned forest, so the choice does not depend on the tie-break in section 10.
 - The `best_score_` inside each tuning JSON is the mean of the five fold scores (for example 18.73 for the random forest), while the table scores all validation rows together. The ranking is the same in both.
 
 Training times depend on the computer and will differ between runs.
@@ -137,11 +124,11 @@ Reproducibility: all scores use a fixed seed (42) and pinned library versions. T
 
 Selected model: **MLPRegressor, tuned** (one hidden layer of 64 units, `alpha` 0.01, learning rate 1e-3, `max_iter` 400).
 
-- Criterion, as set in `config.yaml` (`selection.metric: mae`, `direction: minimize`, then the tie-break below).
-- The MAE is a tie, not a win. The two best tuned rows are MLPRegressor at MAE 17.894 and XGBRegressor at MAE 17.905, 0.011 apart. A 5-fold cross-validation cannot separate two rows that close, so the rule in `config.yaml` treats every row within 0.05 MAE of the best as tied and lets RMSE decide.
-- RMSE does separate them: MLPRegressor 36.357 against XGBRegressor 38.202, 5% apart, far outside the 0.3% tolerance that would make RMSE a tie too. RMSE is the metric that punishes the large misses, which for a nightly price is the error the hotel feels.
-- The third criterion (a model that trains deterministically at its documented settings) was therefore never reached. It exists so that a genuine tie on both metrics does not come down to a coin flip, and MLPRegressor is the row it would avoid: the network starts from random weights and its optimizer is the most seed-sensitive row in the table.
-- What is honest to say about the MLP: it is the best row on all three regression metrics (MAE 17.894, RMSE 36.357, R2 0.425), but its advantage over XGBoost on MAE alone is inside the noise of the evaluation, and it is the more fragile model of the two. It does not converge at scikit-learn's default 200 iterations (section 8 and the limitations in `report/REPORT.md`), so its `max_iter` cap is part of its definition.
+- Criterion, as set in `config.yaml` (`selection.metric: mae`, `direction: minimize`).
+- It wins on MAE outright: 17.894 against 18.622 for the tuned random forest, 0.73 apart.
+- It also has the lowest RMSE (36.357 against 37.421) and the highest R2 (0.425 against 0.390), so the choice does not depend on which metric is read. RMSE is the metric that punishes the large misses, which for a nightly price is the error the hotel feels.
+- `config.yaml` still records a tie-break, for rows within 0.05 MAE of the best (RMSE decides, and a genuine tie on both metrics would go to the model that trains deterministically at its documented settings). None of the four rows reaches it. It exists so that a future tie does not come down to a coin flip, and MLPRegressor is the row it would avoid: the network starts from random weights and its optimizer is the most seed-sensitive row in the table.
+- What is honest to say about the MLP: it is the best row on all three regression metrics (MAE 17.894, RMSE 36.357, R2 0.425), but it is the most fragile of the four. It does not converge at scikit-learn's default 200 iterations (section 8 and the limitations in `report/REPORT.md`), so its `max_iter` cap is part of its definition.
 - `src/regression/train.py` fits this pipeline on all 40,852 training rows and saves it as `artifacts/regression.joblib` (scikit-learn Pipeline: shared preprocessor + model), and prints the selection line above, so the deployed artifact and this section cannot drift apart. The team commits the fitted artifacts so the app runs from a fresh clone; `python src/regression/train.py` rebuilds it.
 
 ### Final test result

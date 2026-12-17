@@ -8,11 +8,7 @@ import pandas as pd
 from sklearn.base import clone
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
-from sklearn.naive_bayes import GaussianNB
-from sklearn.neighbors import KNeighborsClassifier
-from sklearn.neural_network import MLPClassifier
 from sklearn.pipeline import Pipeline
-from sklearn.svm import SVC
 from sklearn.tree import DecisionTreeClassifier
 from xgboost import XGBClassifier
 
@@ -23,7 +19,6 @@ if str(REPO_ROOT) not in sys.path:
 from src.evaluation.metrics import classification_metrics
 from src.evaluation.record import log_result
 from src.preprocessing.pipeline import build_preprocessor
-from src.tuning.sample_fit import SampledClassifier, configured_rows
 from src.tuning.search import _chronological_folds, _load_config, _training_booking_dates
 
 TASK = "classification"
@@ -40,11 +35,8 @@ def model_names(config=None):
 def make_estimator(name, seed):
     """One untuned estimator. Every setting is the library default except where a comment says otherwise.
 
-    `max_iter` is raised only so the solver converges, `n_jobs=-1` only uses the machine's
-    cores, and SVC's `probability=True` only makes `predict_proba` available so the shared
-    evaluator can report ROC-AUC and PR-AUC for it like for every other model; none of this
-    is tuning. SVC is wrapped in `SampledClassifier` because its kernel matrix does not fit
-    all 40,852 training rows in memory (see `src/tuning/sample_fit.py`).
+    `max_iter` is raised only so the solver converges and `n_jobs=-1` only uses the machine's
+    cores; neither is tuning.
     """
     if name == "LogisticRegression":
         return LogisticRegression(max_iter=1000)
@@ -52,17 +44,8 @@ def make_estimator(name, seed):
         return DecisionTreeClassifier(random_state=seed)
     if name == "RandomForestClassifier":
         return RandomForestClassifier(random_state=seed, n_jobs=-1)
-    if name == "GaussianNB":
-        return GaussianNB()
-    if name == "KNeighborsClassifier":
-        return KNeighborsClassifier(n_jobs=-1)
-    if name == "SVC":
-        return SampledClassifier(estimator=SVC(kernel="rbf", probability=True),
-                                 rows=configured_rows(), seed=seed, stratify=True)
     if name == "XGBClassifier":
         return XGBClassifier(random_state=seed, n_jobs=-1, verbosity=0)
-    if name == "MLPClassifier":
-        return MLPClassifier(random_state=seed, max_iter=400)
     raise ValueError(f"Unknown classification model: {name}")
 
 
@@ -71,9 +54,6 @@ def describe_estimator(estimator):
 
     XGBoost's own repr lists every parameter it has, which does not fit a table cell.
     """
-    if isinstance(estimator, SampledClassifier):
-        return (f"{describe_estimator(estimator.estimator)}, fitted on a {estimator.rows:,}-row sample "
-                f"per fold (`SampledClassifier`)")
     name = type(estimator).__name__
     try:
         defaults = type(estimator)().get_params()
@@ -159,12 +139,7 @@ def update_notes_md(notes_path: Path, n_train: int, n_cols: int, n_scored: int, 
         "|---|---|\n"
         f"{settings_rows}\n\n"
         "Every other setting is the scikit-learn default; `max_iter` is raised only so the solver converges "
-        "on the one-hot columns, `n_jobs=-1` only uses the machine's cores, and `probability=True` on SVC only "
-        "makes `predict_proba` available so the shared evaluator reports ROC-AUC and PR-AUC for it like for "
-        "every other model. None of this is tuning. SVC is fitted on a 5,000-row sample of each fold's training "
-        "rows, because its kernel matrix does not fit all 40,852 rows in memory (`src/tuning/sample_fit.py`); "
-        "every fold still validates on all of its rows, so its metrics cover the same scored rows as the other "
-        "models and the table stays comparable.\n\n"
+        "on the one-hot columns and `n_jobs=-1` only uses the machine's cores. None of this is tuning.\n\n"
         f"- Method: {CV_LABEL} on the training set only ({n_train:,} rows, {n_cols} input columns). "
         "Each fold trains on earlier bookings and validates on the next block of later bookings, "
         "the same folds that `run_search` uses for tuning. The test set was not opened.\n"

@@ -361,6 +361,16 @@ def page_tuning():
              "training data, seed 42. Regression optimises MAE, classification optimises F1. The test split "
              "is never used.")
     files = sorted(TUNING.glob("*.json")) if TUNING.exists() else []
+    # outputs/tuning keeps the search record of every model ever run; the page lists the models
+    # the pipeline runs today, which are the ones in config.yaml.
+    try:
+        from src.tuning.search import _load_config
+        tasks = _load_config()["tasks"]
+        configured = {f"{task_name}_{model}"
+                      for task_name, spec in tasks.items() for model in spec.get("models", [])}
+        files = [path for path in files if path.stem in configured]
+    except Exception:
+        pass
     if files:
         name = st.selectbox("Search", [path.stem for path in files])
         payload = read_json(str(TUNING / f"{name}.json"))
