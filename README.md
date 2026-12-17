@@ -181,11 +181,13 @@ The test split is random, so it mixes the same months as the training data; shuf
 cross-validation reproduces the test level (`outputs/split_gap.csv`). The chronological numbers are
 the realistic estimate for future bookings.
 
-The test split was scored twice in total. The first run (`outputs/final_test_results_previous_build.csv`,
-regression MAE 10.62, classification F1 0.680) scored an earlier build of the models fitted before the
-outlier caps; the second run is the official one for the models the application serves. No model,
-setting or threshold was changed between the runs or chosen from either. Details:
-`src/evaluation/NOTES.md`, section 8.3.
+The test split has been scored three times in total, once per artifact build. The first run
+(`outputs/final_test_results_previous_build.csv`, regression MAE 10.62, classification F1 0.680)
+scored a build fitted before the outlier caps; the second (`outputs/final_test_results_rf_build.csv`,
+MAE 10.63, F1 0.680) scored the capped random-forest build; the third is the official one for the
+models the application serves (MAE 13.97, F1 0.680), and its classification numbers are identical to
+the second because that artifact did not change. No model, setting or threshold was chosen from any
+of the three runs. Details: `src/evaluation/NOTES.md`, section 8.3.
 
 ## Leakage controls
 
