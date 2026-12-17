@@ -1,0 +1,172 @@
+{
+  "search": {
+    "task": "classification",
+    "model": "SVC",
+    "method": "RandomizedSearchCV",
+    "search_space": {
+      "model__estimator__C": [
+        0.1,
+        1,
+        10,
+        100
+      ],
+      "model__estimator__gamma": [
+        "scale",
+        "auto",
+        0.01
+      ],
+      "model__estimator__class_weight": [
+        null,
+        "balanced"
+      ]
+    },
+    "settings_in_space": 24,
+    "settings_tried": 5,
+    "scoring": "f1",
+    "selection_metric": "f1",
+    "selection_direction": "maximize",
+    "cv": "chronological 5-fold on booking date (TimeSeriesSplit over booking days)",
+    "training_rows": 40852,
+    "seed": 42
+  },
+  "best_params_": {
+    "model__estimator__gamma": 0.01,
+    "model__estimator__class_weight": "balanced",
+    "model__estimator__C": 1
+  },
+  "best_score_": 0.5450035314927081,
+  "cv_results_": {
+    "mean_fit_time": [
+      28.245943546295166,
+      36.87419209480286,
+      30.2116819858551,
+      110.11436190605164,
+      36.91119256019592
+    ],
+    "std_fit_time": [
+      33.429479735710665,
+      44.58070957721686,
+      35.45601850785407,
+      151.52311228627394,
+      44.271917579912134
+    ],
+    "mean_score_time": [
+      2.0894580841064454,
+      2.155216932296753,
+      2.3221695899963377,
+      1.811555767059326,
+      2.6773345470428467
+    ],
+    "std_score_time": [
+      1.5742058794169798,
+      1.635444032155066,
+      1.6845439661627493,
+      1.3447511176293232,
+      2.0005365067336016
+    ],
+    "param_model__estimator__gamma": [
+      0.01,
+      "auto",
+      "scale",
+      "scale",
+      0.01
+    ],
+    "param_model__estimator__class_weight": [
+      null,
+      "balanced",
+      null,
+      null,
+      "balanced"
+    ],
+    "param_model__estimator__C": [
+      1.0,
+      10.0,
+      0.1,
+      100.0,
+      1.0
+    ],
+    "params": [
+      {
+        "model__estimator__gamma": 0.01,
+        "model__estimator__class_weight": null,
+        "model__estimator__C": 1
+      },
+      {
+        "model__estimator__gamma": "auto",
+        "model__estimator__class_weight": "balanced",
+        "model__estimator__C": 10
+      },
+      {
+        "model__estimator__gamma": "scale",
+        "model__estimator__class_weight": null,
+        "model__estimator__C": 0.1
+      },
+      {
+        "model__estimator__gamma": "scale",
+        "model__estimator__class_weight": null,
+        "model__estimator__C": 100
+      },
+      {
+        "model__estimator__gamma": 0.01,
+        "model__estimator__class_weight": "balanced",
+        "model__estimator__C": 1
+      }
+    ],
+    "split0_test_score": [
+      0.4974216580721936,
+      0.4937462775461584,
+      0.35471331389698735,
+      0.4882528833831696,
+      0.47102342786683105
+    ],
+    "split1_test_score": [
+      0.09575104727707959,
+      0.6567411083540116,
+      0.005687203791469194,
+      0.5903415074469686,
+      0.6455731334998612
+    ],
+    "split2_test_score": [
+      0.515791865485117,
+      0.559076682316119,
+      0.46974561620153127,
+      0.5317693059628543,
+      0.5717509873989092
+    ],
+    "split3_test_score": [
+      0.6009353078721746,
+      0.5766792244785445,
+      0.594152695025634,
+      0.531930439865556,
+      0.568217997939882
+    ],
+    "split4_test_score": [
+      0.282899366643209,
+      0.4102822580645161,
+      0.2694226657163222,
+      0.3934926283680732,
+      0.4684521107580572
+    ],
+    "mean_test_score": [
+      0.3985598490699548,
+      0.5393051101518699,
+      0.3387442989263888,
+      0.5071573530053243,
+      0.5450035314927081
+    ],
+    "std_test_score": [
+      0.18414306770323627,
+      0.08282687577161568,
+      0.199189518205936,
+      0.06544632336456598,
+      0.06738213182550305
+    ],
+    "rank_test_score": [
+      4,
+      2,
+      5,
+      3,
+      1
+    ]
+  }
+}

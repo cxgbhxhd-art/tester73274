@@ -1,5 +1,5 @@
 {
-  "fitted_at": "2026-12-16T15:45:57+0000",
+  "fitted_at": "2026-12-17T07:04:43+0200",
   "training_rows": 40852,
   "input_columns": [
     "LeadTime",
@@ -49,12 +49,12 @@
     "adr": {
       "artifact": "artifacts/regression.joblib",
       "description": "src/regression/train.py, the tuned model selected in outputs/results_regression.csv",
-      "selected_model": "RandomForestRegressor",
+      "selected_model": "MLPRegressor",
       "cv": "chronological 5-fold (booking date)",
       "scores": {
-        "mae": 18.621470123740945,
-        "rmse": 37.421113140348936,
-        "r2": 0.3903671607661243
+        "mae": 17.893881339270866,
+        "rmse": 36.35739684729658,
+        "r2": 0.424532885745816
       }
     },
     "cancel": {
@@ -102,5 +102,5 @@
     "pandas": "2.3.3",
     "numpy": "2.2.6"
   },
-  "elapsed_seconds": 26.4
+  "elapsed_seconds": 31.1
 }

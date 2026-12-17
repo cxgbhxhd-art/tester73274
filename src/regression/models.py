@@ -8,8 +8,12 @@ import pandas as pd
 from sklearn.base import clone
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.linear_model import LinearRegression
+from sklearn.neighbors import KNeighborsRegressor
+from sklearn.neural_network import MLPRegressor
 from sklearn.pipeline import Pipeline
+from sklearn.svm import SVR
 from sklearn.tree import DecisionTreeRegressor
+from xgboost import XGBRegressor
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
@@ -17,6 +21,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from src.evaluation.metrics import regression_metrics
 from src.preprocessing.pipeline import build_preprocessor
+from src.tuning.sample_fit import SampledRegressor, configured_rows
 from src.tuning.search import _chronological_folds, _load_config, _training_booking_dates
 
 TASK = "regression"
@@ -30,12 +35,26 @@ def model_names(config=None):
 
 
 def make_estimator(name, seed):
+    """One untuned estimator. Every setting is the library default except where a comment says otherwise.
+
+    `n_jobs=-1` only uses the machine's cores and `max_iter` is raised only so the solver
+    converges; neither is tuning. SVR is wrapped in `SampledRegressor` because its kernel
+    matrix does not fit all 40,852 training rows in memory (see `src/tuning/sample_fit.py`).
+    """
     if name == "LinearRegression":
         return LinearRegression()
     if name == "DecisionTreeRegressor":
         return DecisionTreeRegressor(random_state=seed)
     if name == "RandomForestRegressor":
         return RandomForestRegressor(random_state=seed, n_jobs=-1)
+    if name == "KNeighborsRegressor":
+        return KNeighborsRegressor(n_jobs=-1)
+    if name == "SVR":
+        return SampledRegressor(estimator=SVR(kernel="rbf"), rows=configured_rows(), seed=seed)
+    if name == "XGBRegressor":
+        return XGBRegressor(random_state=seed, n_jobs=-1, verbosity=0)
+    if name == "MLPRegressor":
+        return MLPRegressor(random_state=seed, max_iter=400)
     raise ValueError(f"Unknown regression model: {name}")
 
 
@@ -79,13 +98,66 @@ def evaluate(pipeline, X, y, folds):
     return regression_metrics(y_true, y_pred), fit_seconds, y_true, y_pred
 
 
-def selected_model(config):
+# Models whose score depends on a random initialisation and on the optimizer stopping, not only
+# on the seed and the data. They are the last choice when the rule below cannot separate two rows.
+STOCHASTIC_MODELS = {"MLPRegressor"}
+
+
+def ranked_tuned(config=None):
+    """The tuned rows ordered by the selection rule, with the models the rule treats as tied.
+
+    The rule, as recorded in config.yaml and explained in NOTES section 10:
+    1. lowest `selection.metric` (MAE) wins;
+    2. a row whose metric is within `selection.tie_band` of the best is tied with it, because a
+       5-fold cross-validation cannot tell such rows apart, and the lowest `selection.tie_metric`
+       (RMSE) wins among the tied rows;
+    3. if that metric is also within `selection.tie_band_pct` per cent of the best value, the model
+       that trains deterministically at its documented settings wins.
+    Returns (best_row, tied_models, note) so a caller can report how the choice was made.
+    """
+    config = config or _load_config()
     results = pd.read_csv(REPO_ROOT / "outputs" / f"results_{TASK}.csv")
     tuned = results[results["stage"] == "tuned"]
     if tuned.empty:
         raise ValueError("Run src/regression/tune.py first: no tuned rows found")
     selection = config["tasks"][TASK]["selection"]
-    best = tuned.sort_values(selection["metric"], ascending=selection["direction"] == "minimize").iloc[0]
+    metric = selection["metric"]
+    ascending = selection["direction"] == "minimize"
+    ranked = tuned.sort_values(metric, ascending=ascending).reset_index(drop=True)
+
+    band = float(selection.get("tie_band", 0.0))
+    best_value = float(ranked.loc[0, metric])
+    limit = best_value + band if ascending else best_value - band
+    tied = ranked[ranked[metric] <= limit] if ascending else ranked[ranked[metric] >= limit]
+    if len(tied) < 2:
+        return ranked.iloc[0], [ranked.loc[0, "model"]], f"no tie: {metric} {best_value:.4f}"
+
+    tie_metric = selection.get("tie_metric", "rmse")
+    tie_values = tied[tie_metric].astype(float)
+    tie_best = float(tie_values.min())
+    pct = float(selection.get("tie_band_pct", 0.0)) / 100.0
+    close = tied[tie_values <= tie_best * (1 + pct)]
+    note = (f"{len(tied)} models within {band:g} {metric} of the best "
+            f"({', '.join(f'{row.model} {row[metric]:.3f}' for _, row in tied.iterrows())}); "
+            f"best {tie_metric} {tie_best:.3f}")
+    if len(close) == 1 or not selection.get("tie_prefer_deterministic", False):
+        return close.iloc[0], list(tied["model"]), note
+
+    deterministic = close[~close["model"].isin(STOCHASTIC_MODELS)]
+    chosen = deterministic.iloc[0] if not deterministic.empty else close.iloc[0]
+    return chosen, list(tied["model"]), note + f"; {tie_metric} also tied, so a deterministic model wins"
+
+
+def selected_model(config=None):
+    """The tuned model the selection rule picks and its best settings."""
+    config = config or _load_config()
+    best, _, _ = ranked_tuned(config)
     tuning_file = REPO_ROOT / config["paths"]["outputs"]["tuning"] / f"{TASK}_{best['model']}.json"
     params = json.loads(tuning_file.read_text(encoding="utf-8"))["best_params_"]
     return best["model"], params
+
+
+def selection_note(config=None):
+    """How the selection rule separated the tuned rows, for the training log."""
+    _, _, note = ranked_tuned(config)
+    return note

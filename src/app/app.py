@@ -181,7 +181,7 @@ def page_overview():
         ("2. Engineer", "src/data/features.py", "derive nights, guests, family, agent and country group; drop outcome columns; deduplicate"),
         ("3. Split", "src/preprocessing/split.py", "80/20 stratified on IsCanceled, seed 42; the test part stays locked"),
         ("4. Cap", "src/preprocessing/outliers.py", "clip six count columns at the training 99th percentile"),
-        ("5. Compare", "baseline.py and tune.py per task", "3 models per task, untuned and tuned, chronological 5-fold CV"),
+        ("5. Compare", "baseline.py and tune.py per task", "every candidate model of a task, untuned and tuned, chronological 5-fold CV"),
         ("6. Reduce", "src/features/dimred_compare.py", "original features vs PCA vs LDA"),
         ("7. Deploy", "src/inference/fit_artifacts.py", "fit the selected pipelines once and save them in artifacts/"),
         ("8. Test once", "src/evaluation/final_test.py", "score the deployed artifacts on the locked test split"),

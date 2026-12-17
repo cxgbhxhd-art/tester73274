@@ -35,12 +35,42 @@ SEARCH_SPACES = {
         "model__min_samples_leaf": [1, 2, 5],
         "model__max_features": [0.3, 0.5, "sqrt", 1.0],
     },
+    "KNeighborsRegressor": {
+        "model__n_neighbors": [5, 15, 35, 75],
+        "model__weights": ["uniform", "distance"],
+        "model__p": [1, 2],
+    },
+    # SVR sits inside SampledRegressor, so its settings are named estimator__<name>.
+    "SVR": {
+        "model__estimator__C": [0.1, 1, 10, 50],
+        "model__estimator__epsilon": [0.1, 0.5, 1.0],
+        "model__estimator__gamma": ["scale", "auto", 0.01],
+    },
+    "XGBRegressor": {
+        "model__n_estimators": [100, 200, 400],
+        "model__max_depth": [3, 4, 6, 8],
+        "model__learning_rate": [0.03, 0.05, 0.1],
+        "model__subsample": [0.8, 1.0],
+        "model__min_child_weight": [1, 5],
+    },
+    "MLPRegressor": {
+        "model__hidden_layer_sizes": [(64,), (128,), (64, 32), (128, 64)],
+        "model__alpha": [1e-4, 1e-2, 1e-1],
+        "model__learning_rate_init": [1e-3, 5e-3],
+    },
 }
 
+# Settings sampled per model. A random search never tries more settings than exist.
+# The new candidates get fewer settings than the forest's 12 because each of their fits
+# costs more: one fit of SVR, MLP or KNN takes seconds to a minute, not a fraction of one.
 N_ITER = {
     "LinearRegression": 4,
     "DecisionTreeRegressor": 25,
     "RandomForestRegressor": 12,
+    "KNeighborsRegressor": 6,
+    "SVR": 6,
+    "XGBRegressor": 10,
+    "MLPRegressor": 6,
 }
 
 

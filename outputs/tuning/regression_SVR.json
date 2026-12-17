@@ -1,0 +1,194 @@
+{
+  "search": {
+    "task": "regression",
+    "model": "SVR",
+    "method": "RandomizedSearchCV",
+    "search_space": {
+      "model__estimator__C": [
+        0.1,
+        1,
+        10,
+        50
+      ],
+      "model__estimator__epsilon": [
+        0.1,
+        0.5,
+        1.0
+      ],
+      "model__estimator__gamma": [
+        "scale",
+        "auto",
+        0.01
+      ]
+    },
+    "settings_in_space": 36,
+    "settings_tried": 6,
+    "scoring": "neg_mean_absolute_error",
+    "selection_metric": "mae",
+    "selection_direction": "minimize",
+    "cv": "chronological 5-fold on booking date (TimeSeriesSplit over booking days)",
+    "training_rows": 40852,
+    "seed": 42,
+    "note": "scores are negative MAE: the best score is the one closest to zero"
+  },
+  "best_params_": {
+    "model__estimator__gamma": "scale",
+    "model__estimator__epsilon": 0.5,
+    "model__estimator__C": 50
+  },
+  "best_score_": -18.625962563536397,
+  "cv_results_": {
+    "mean_fit_time": [
+      7.718675947189331,
+      7.148300838470459,
+      7.142208051681519,
+      17.452856731414794,
+      6.948546123504639,
+      8.85893473625183
+    ],
+    "std_fit_time": [
+      8.829531161839327,
+      8.12439558977699,
+      8.113871462977361,
+      24.138934126202944,
+      7.8805555143018955,
+      10.346839721664715
+    ],
+    "mean_score_time": [
+      4.008206844329834,
+      4.168875741958618,
+      4.009831953048706,
+      4.19482741355896,
+      4.037153720855713,
+      4.113147115707397
+    ],
+    "std_score_time": [
+      2.8775542601108492,
+      2.989532333014559,
+      2.884649069166591,
+      2.855122773392432,
+      2.9185843592188667,
+      3.028568236576457
+    ],
+    "param_model__estimator__gamma": [
+      0.01,
+      "auto",
+      0.01,
+      "scale",
+      "auto",
+      "auto"
+    ],
+    "param_model__estimator__epsilon": [
+      1.0,
+      0.5,
+      1.0,
+      0.5,
+      1.0,
+      0.5
+    ],
+    "param_model__estimator__C": [
+      50,
+      1,
+      10,
+      50,
+      1,
+      50
+    ],
+    "params": [
+      {
+        "model__estimator__gamma": 0.01,
+        "model__estimator__epsilon": 1.0,
+        "model__estimator__C": 50
+      },
+      {
+        "model__estimator__gamma": "auto",
+        "model__estimator__epsilon": 0.5,
+        "model__estimator__C": 1
+      },
+      {
+        "model__estimator__gamma": 0.01,
+        "model__estimator__epsilon": 1.0,
+        "model__estimator__C": 10
+      },
+      {
+        "model__estimator__gamma": "scale",
+        "model__estimator__epsilon": 0.5,
+        "model__estimator__C": 50
+      },
+      {
+        "model__estimator__gamma": "auto",
+        "model__estimator__epsilon": 1.0,
+        "model__estimator__C": 1
+      },
+      {
+        "model__estimator__gamma": "auto",
+        "model__estimator__epsilon": 0.5,
+        "model__estimator__C": 50
+      }
+    ],
+    "split0_test_score": [
+      -18.96492175019689,
+      -21.494024276871304,
+      -19.16432980924502,
+      -20.692788275181194,
+      -21.47402436292173,
+      -20.274237727571
+    ],
+    "split1_test_score": [
+      -17.987893337709323,
+      -26.624122681997264,
+      -21.11909008826422,
+      -17.798904062763576,
+      -26.58174953680945,
+      -17.434366560058624
+    ],
+    "split2_test_score": [
+      -19.732540363552534,
+      -22.332291718464056,
+      -20.57906265464356,
+      -18.403607131383477,
+      -22.350512864651638,
+      -18.950482209682
+    ],
+    "split3_test_score": [
+      -17.25270939188827,
+      -17.966258375914215,
+      -16.835877832044527,
+      -16.04823297084996,
+      -17.96406836558773,
+      -16.6867203762209
+    ],
+    "split4_test_score": [
+      -21.74447179079422,
+      -27.34649606090855,
+      -23.482118773870752,
+      -20.18628037750376,
+      -27.376886209832524,
+      -20.849651238196348
+    ],
+    "mean_test_score": [
+      -19.136507326828248,
+      -23.152638622831073,
+      -20.236095831613618,
+      -18.625962563536397,
+      -23.14944826796061,
+      -18.839091622345773
+    ],
+    "std_test_score": [
+      1.5526869866117778,
+      3.4630088778892905,
+      2.197459209720822,
+      1.6783633550468025,
+      3.463681028174748,
+      1.5950145238800946
+    ],
+    "rank_test_score": [
+      3,
+      6,
+      4,
+      1,
+      5,
+      2
+    ]
+  }
+}

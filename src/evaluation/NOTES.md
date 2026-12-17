@@ -73,8 +73,9 @@ First step: Agree on a booking-date cutoff, regenerate the chronological split, 
 Sections 1 to 7 record Milestone 1 and are kept as they were written. Two items in them are now
 out of date and are closed here: the classification baseline drops `DaysInWaitingList` like the
 regression baseline, and every supervised score uses chronological folds instead of
-`StratifiedKFold`. The plan in section 7 proposed `GradientBoostingClassifier`; the team kept the
+`StratifiedKFold`. The plan in section 7 proposed `GradientBoostingClassifier`; at the final review the team had
 three models in `config.yaml` (linear, decision tree, random forest) for both supervised tasks.
+Section 9 records the candidate models added after that review.
 
 ### 8.1 Leakage risk table, final state
 
@@ -102,24 +103,36 @@ test split does, and they land on the test level, so the gap is explained by the
 
 | Model | Chronological CV | Shuffled CV (train) | Locked test |
 | --- | --- | --- | --- |
-| RandomForestRegressor | MAE 18.62, R2 0.390 | MAE 10.69, R2 0.542 | MAE 10.63, R2 0.691 |
+| MLPRegressor (current build) | MAE 17.89, R2 0.425 | MAE 13.82, R2 0.519 | MAE 13.97, R2 0.744 |
+| RandomForestRegressor (previous build) | MAE 18.62, R2 0.390 | MAE 10.69, R2 0.542 | MAE 10.63, R2 0.691 |
 | RandomForestClassifier | F1 0.599, ROC-AUC 0.784 | F1 0.676, ROC-AUC 0.858 | F1 0.680, ROC-AUC 0.865 |
 
-The test R2 (0.691) is higher than the shuffled R2 (0.542) while the MAEs match, because the most
-extreme training prices (two bookings above 500, the largest 5,400) inflate the squared errors inside
-the training folds, while the highest ADR in the test split is 375.5.
+For both regression builds the shuffled rows land on the test level (MLP 13.82 against 13.97, forest
+10.69 against 10.63), so the gap between chronological CV and the test split comes from the split
+type. The test R2 is higher than the shuffled R2 in both cases because the most extreme training
+prices (two bookings above 500, the largest 5,400) inflate the squared errors inside the training
+folds, while the highest ADR in the test split is 375.5.
 
-### 8.3 The two final-test runs
+The two regression builds disagree on the test split in a way the CV rows already show: the forest's
+shuffled MAE (10.69) is well below the MLP's (13.82), so the forest is better whenever periods are
+mixed, while on the chronological folds the MLP is ahead by 0.73 MAE. The selection rule reads the
+chronological folds, which is why the MLP is deployed; the report says so plainly rather than
+switching models after seeing the test rows.
+
+### 8.3 The three final-test runs
 
 | Run | File | Artifacts scored | Regression MAE | Classification F1 |
 | --- | --- | --- | --- | --- |
 | First | `outputs/final_test_results_previous_build.csv` | an earlier build, fitted on the training rows before the outlier caps | 10.6207 | 0.6804 |
-| Second (official) | `outputs/final_test_results.csv` | the deployed build, fitted on the capped training rows every CV score uses | 10.6350 | 0.6800 |
+| Second | `outputs/final_test_results_rf_build.csv` | the capped random-forest build, the one the application served before the candidate models were added | 10.6350 | 0.6800 |
+| Third (current) | `outputs/final_test_results.csv` | the current build: the regression artifact moved to the MLP, the classification artifact is unchanged | 13.9671 | 0.6800 |
 
-The second run was needed because the first one described models that differed from the ones the
-application serves. Between the two runs no model, setting, threshold or feature was changed, and
-none was chosen from either result. Both files are kept. No further test run is planned:
-`final_test.py` refuses to score the same build twice.
+Each run was needed because the artifacts changed: the first described models fitted before the
+outlier caps, the second described the capped build, and the third describes the build in which the
+candidate models were added and the selection rule moved the regression artifact from the forest to
+the MLP. No model, setting, threshold or feature was chosen from any of the three results, and the
+classification numbers are identical in the second and third runs because that artifact did not
+change. `final_test.py` still refuses to score the same build twice, and every file is kept.
 
 ### 8.4 Reruns and checks
 
@@ -127,6 +140,11 @@ none was chosen from either result. Both files are kept. No further test run is 
   (Python 3.13, the pinned `requirements.txt`). Every committed table reproduced to the printed
   decimals: the six regression rows, the six classification rows, the six clustering rows, the
   clustering searches, the PCA/LDA table and the segment profile. Only timing columns changed.
+- When the candidate models were added, the whole supervised side was rerun the same way: the
+  fourteen regression rows, the sixteen classification rows and every comparison table reproduced
+  on a single-core machine (Python 3.10, the same pinned versions plus xgboost 3.0.4). The rows for
+  the three original models per task reproduced their earlier values to the decimals shown, which is
+  the check that the new code did not disturb them.
 - `python -m pytest -q` passes 22 tests with the committed models; with an empty `artifacts/`
   (a fresh submission ZIP) the 7 tests that need fitted models skip and the other 15 pass.
 - `python main.py audit` passes all 8 hard checks.
@@ -135,7 +153,8 @@ none was chosen from either result. Both files are kept. No further test run is 
   once step by step through the README order. Every step finished; the CLI fitted the K-Means
   artifact before the clustering profile needed it. The refitted models gave the same prediction
   for the default booking as the committed ones (ADR 115.52, cancellation probability 0.1714,
-  cluster 2). `final_test.py` then correctly refused to reuse the committed test results for the new
+  cluster 2). That run deployed the random forest; with the current build the same booking gives
+  ADR 114.29, cancellation probability 0.1714 and cluster 2. `final_test.py` then correctly refused to reuse the committed test results for the new
   build, and pytest showed 21 passed and 1 skipped (that same stamp check).
 
 ### 8.5 Problems found and fixed in the final review
@@ -159,3 +178,35 @@ none was chosen from either result. Both files are kept. No further test run is 
 | Classification NOTES said `*.joblib` files are ignored by git and that the best settings stayed inside their grids | Youssef Elnaggar | corrected: two best settings sit on a grid edge |
 | The report said `ADR` is an input of the classifier; `split.py` removes it from X | Youssef Elnaggar, Ziad | report corrected in sections 3 and 6 |
 | The tests failed instead of skipping when `artifacts/` was empty | Youssef Amr | model-dependent tests skip with the command that fits the models |
+
+## 9. Candidate models added after the final review
+
+The brief lists eight candidate model families for classification (naive Bayes, linear, K-nearest
+neighbours, decision tree, random forest, gradient boosting, support vector machine, multilayer
+perceptron) and asks for at least three, each evaluated untuned and tuned. The team had three. The
+remaining families were added on request so that every family on the list is present in the
+pipeline, each with a baseline and a tuned row:
+
+| Task | Added | Rows |
+| --- | --- | --- |
+| Regression | KNeighborsRegressor, SVR, XGBRegressor, MLPRegressor | 8 new rows, 14 in total |
+| Classification | GaussianNB, KNeighborsClassifier, SVC, XGBClassifier, MLPClassifier | 10 new rows, 16 in total |
+
+Decisions this addition forced, all recorded where they are made:
+
+- **Kernel models cannot see all the rows.** SVR and SVC build an n x n kernel matrix while they
+  fit, about 13 GB for 40,852 rows. `src/tuning/sample_fit.py` fits them on a seeded 5,000-row
+  sample of each fold's training rows (`sampled_fit.rows` in `config.yaml`) and still predicts every
+  validation row, so their rows are scored on the same 38,606 bookings as the rest of their table.
+- **The selection rule needed a tie-break.** The two best tuned regression rows landed 0.011 MAE
+  apart, which a 5-fold CV cannot separate. `config.yaml` now records the rule (tie band 0.05 MAE,
+  then RMSE, then a preference for a model that trains deterministically) and
+  `src/regression/models.py::ranked_tuned` implements it, so the artifact and the documents cannot
+  disagree.
+- **The deployed regression model changed**, from the tuned random forest to the tuned MLP, because
+  the rule reads the chronological folds. On the locked test split the forest has the lower MAE and
+  the MLP the lower RMSE and the higher R2; the report records that, and the choice was not revisited
+  after the test was scored.
+- **The deployed classifier did not change.** The tuned random forest still has the highest F1.
+- **The SVC is expensive.** `probability=True` fits five calibration models per fold, so its search
+  took about 27 minutes on one core. It is kept because the brief asks for a kernel experiment.

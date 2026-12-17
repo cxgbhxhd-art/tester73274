@@ -1,0 +1,192 @@
+{
+  "search": {
+    "task": "regression",
+    "model": "KNeighborsRegressor",
+    "method": "RandomizedSearchCV",
+    "search_space": {
+      "model__n_neighbors": [
+        5,
+        15,
+        35,
+        75
+      ],
+      "model__weights": [
+        "uniform",
+        "distance"
+      ],
+      "model__p": [
+        1,
+        2
+      ]
+    },
+    "settings_in_space": 16,
+    "settings_tried": 6,
+    "scoring": "neg_mean_absolute_error",
+    "selection_metric": "mae",
+    "selection_direction": "minimize",
+    "cv": "chronological 5-fold on booking date (TimeSeriesSplit over booking days)",
+    "training_rows": 40852,
+    "seed": 42,
+    "note": "scores are negative MAE: the best score is the one closest to zero"
+  },
+  "best_params_": {
+    "model__weights": "distance",
+    "model__p": 1,
+    "model__n_neighbors": 15
+  },
+  "best_score_": -22.796097955494933,
+  "cv_results_": {
+    "mean_fit_time": [
+      0.03665914535522461,
+      0.03105621337890625,
+      0.031449317932128906,
+      0.03167366981506348,
+      0.034818172454833984,
+      0.03258676528930664
+    ],
+    "std_fit_time": [
+      0.015975442410719746,
+      0.017998441832609173,
+      0.018285950198131284,
+      0.01734032643908264,
+      0.01915242596044941,
+      0.018671890953047183
+    ],
+    "mean_score_time": [
+      2.3390046119689942,
+      2.281660270690918,
+      2.32847580909729,
+      0.49489727020263674,
+      2.515072059631348,
+      0.4171163558959961
+    ],
+    "std_score_time": [
+      1.4066743849549346,
+      1.452430550289635,
+      1.4687352547842532,
+      0.2640152416705205,
+      1.5609538630515667,
+      0.23343998909712502
+    ],
+    "param_model__weights": [
+      "uniform",
+      "distance",
+      "distance",
+      "uniform",
+      "distance",
+      "distance"
+    ],
+    "param_model__p": [
+      1,
+      1,
+      1,
+      2,
+      1,
+      2
+    ],
+    "param_model__n_neighbors": [
+      5,
+      5,
+      15,
+      75,
+      75,
+      35
+    ],
+    "params": [
+      {
+        "model__weights": "uniform",
+        "model__p": 1,
+        "model__n_neighbors": 5
+      },
+      {
+        "model__weights": "distance",
+        "model__p": 1,
+        "model__n_neighbors": 5
+      },
+      {
+        "model__weights": "distance",
+        "model__p": 1,
+        "model__n_neighbors": 15
+      },
+      {
+        "model__weights": "uniform",
+        "model__p": 2,
+        "model__n_neighbors": 75
+      },
+      {
+        "model__weights": "distance",
+        "model__p": 1,
+        "model__n_neighbors": 75
+      },
+      {
+        "model__weights": "distance",
+        "model__p": 2,
+        "model__n_neighbors": 35
+      }
+    ],
+    "split0_test_score": [
+      -19.50582549293588,
+      -19.479207574838952,
+      -18.758758987578894,
+      -20.2252465352171,
+      -18.932484110496006,
+      -19.739229167297093
+    ],
+    "split1_test_score": [
+      -24.468554429876836,
+      -24.37276258217931,
+      -24.64132355721215,
+      -25.99065441663356,
+      -25.595548404063294,
+      -25.485192292229293
+    ],
+    "split2_test_score": [
+      -21.653133769398487,
+      -21.542906013317893,
+      -21.10839606425735,
+      -22.63081067077081,
+      -21.637695157549647,
+      -22.39288492382552
+    ],
+    "split3_test_score": [
+      -19.760758788114195,
+      -19.66091390795598,
+      -19.367856443639607,
+      -20.796766284715478,
+      -19.631970274955073,
+      -20.54453899146611
+    ],
+    "split4_test_score": [
+      -29.67433183408296,
+      -29.36862341435957,
+      -30.104154724786657,
+      -31.98399353656505,
+      -32.14981734543014,
+      -30.659495903012026
+    ],
+    "mean_test_score": [
+      -23.012520862881676,
+      -22.88488269853034,
+      -22.796097955494933,
+      -24.325494288780398,
+      -23.58950305849883,
+      -23.76426825556601
+    ],
+    "std_test_score": [
+      3.774084298016103,
+      3.689069786616963,
+      4.1884086415623685,
+      4.325766394805271,
+      4.867497178562915,
+      3.973764771317975
+    ],
+    "rank_test_score": [
+      3,
+      2,
+      1,
+      6,
+      4,
+      5
+    ]
+  }
+}

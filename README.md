@@ -78,7 +78,8 @@ the committed build: that is expected, and the test split is not scored again.
 ## Full reproduction, in order
 
 Run from the repository root with the virtual environment active. Times are from a
-two-core machine and will differ.
+two-core machine and will differ; steps 9 to 12 were re-timed on a single-core machine after the
+candidate models were added, and SVR and SVC account for most of their cost.
 
 | Step | Command | Writes | Time |
 |---|---|---|---|
@@ -90,10 +91,10 @@ two-core machine and will differ.
 | 6 | `python src/preprocessing/outliers.py` | capped `X_train.csv` and `X_test.csv`, `data/outlier_caps.json` | seconds |
 | 7 | `python src/data/eda.py` | EDA figures in `outputs/figures/` | seconds |
 | 8 | `python src/preprocessing/audit.py` | leakage audit, 8 hard checks | seconds |
-| 9 | `python src/regression/baseline.py` | 3 baseline rows in `outputs/results_regression.csv` | about 40 s |
-| 10 | `python src/classification/baseline.py` | 3 baseline rows in `outputs/results_classification.csv` | about 15 s |
-| 11 | `python src/regression/tune.py` | 3 tuned rows, `outputs/tuning/regression_*.json` | about 5 min |
-| 12 | `python src/classification/tune.py` | 3 tuned rows, `outputs/tuning/classification_*.json` | about 5 min |
+| 9 | `python src/regression/baseline.py` | 7 baseline rows in `outputs/results_regression.csv` | about 2 min |
+| 10 | `python src/classification/baseline.py` | 8 baseline rows in `outputs/results_classification.csv` | about 3 min |
+| 11 | `python src/regression/tune.py` | 7 tuned rows, `outputs/tuning/regression_*.json` | about 15 min |
+| 12 | `python src/classification/tune.py` | 8 tuned rows, `outputs/tuning/classification_*.json` | about 25 min |
 | 13 | `python src/evaluation/compare_supervised.py` | `outputs/comparison_regression.*`, `comparison_classification.*` | seconds |
 | 14 | `python src/regression/plots.py` and `python src/classification/plots.py` | regression and classification figures | under 1 min |
 | 15 | `python src/clustering/baseline.py` | K-Means search on all 40,852 training rows, elbow figure | under 1 min |
@@ -120,8 +121,8 @@ than the one the application serves, and the test split is never used to choose 
 ## Results
 
 All cross-validation numbers are chronological 5-fold on the training split only (each fold
-trains on earlier bookings and validates on later ones). Test numbers come from one run on the
-locked 20% split.
+trains on earlier bookings and validates on later ones). Test numbers come from one run per
+artifact build on the locked 20% split; the builds are listed under the final test below.
 
 ADR regression (selection: lowest tuned MAE)
 
@@ -129,7 +130,15 @@ ADR regression (selection: lowest tuned MAE)
 |---|---|---|---|---|
 | LinearRegression | 22.28 | 22.28 | 39.37 | 0.325 |
 | DecisionTreeRegressor | 24.11 | 21.02 | 40.24 | 0.295 |
-| **RandomForestRegressor** | 19.31 | **18.62** | 37.42 | 0.390 |
+| RandomForestRegressor | 19.31 | 18.62 | 37.42 | 0.390 |
+| KNeighborsRegressor | 22.97 | 22.11 | 40.77 | 0.276 |
+| SVR (5,000-row fit sample) | 22.34 | 18.18 | 36.90 | 0.407 |
+| XGBRegressor | 18.20 | 17.91 | 38.20 | 0.365 |
+| **MLPRegressor** | 18.40 | **17.89** | 36.36 | 0.425 |
+
+SVR builds an n x n kernel matrix while it fits, so it is fitted on a seeded 5,000-row sample of
+each fold's training rows (`src/tuning/sample_fit.py`); every fold still predicts all its
+validation rows, so its row is scored on the same 38,606 bookings as the others.
 
 IsCanceled classification (selection: highest tuned F1 for the cancellation class)
 
@@ -138,6 +147,14 @@ IsCanceled classification (selection: highest tuned F1 for the cancellation clas
 | LogisticRegression | 0.499 | 0.571 | 0.694 | 0.485 | 0.754 |
 | DecisionTreeClassifier | 0.506 | 0.571 | 0.695 | 0.484 | 0.756 |
 | **RandomForestClassifier** | 0.556 | **0.599** | 0.654 | 0.553 | 0.784 |
+| GaussianNB | 0.516 | 0.516 | 0.679 | 0.416 | 0.666 |
+| KNeighborsClassifier | 0.519 | 0.522 | 0.491 | 0.558 | 0.739 |
+| SVC | 0.509 | 0.570 | 0.689 | 0.485 | 0.737 |
+| XGBClassifier | 0.572 | 0.580 | 0.533 | 0.636 | 0.783 |
+| MLPClassifier | 0.543 | 0.565 | 0.566 | 0.563 | 0.770 |
+
+Selected: RandomForestClassifier (highest tuned F1, 0.599, 0.019 ahead of XGBoost, which leads
+accuracy, precision and PR-AUC; the rule in `config.yaml` is F1).
 
 Clustering (silhouette; eligible only if the smallest cluster holds at least 1% of rows)
 
@@ -160,9 +177,15 @@ Final test of the deployed models (10,214 bookings)
 
 | Model | Test result | Chronological CV | Shuffled CV on train |
 |---|---|---|---|
-| RandomForestRegressor | MAE 10.63, RMSE 22.10, R2 0.691 | MAE 18.62 | MAE 10.69 |
+| MLPRegressor (current build) | MAE 13.97, RMSE 20.12, R2 0.744 | MAE 17.89 | MAE 13.82 |
+| RandomForestRegressor (previous build) | MAE 10.63, RMSE 22.10, R2 0.691 | MAE 18.62 | MAE 10.69 |
 | RandomForestClassifier | F1 0.680, recall 0.753, ROC-AUC 0.865 | F1 0.599 | F1 0.676 |
 | K-Means, k = 5 | silhouette 0.2304 | silhouette 0.2329 on train | |
+
+The deployed regression model is the MLP, chosen by the cross-validation rule before the test split
+was scored. On the test rows the previous forest has the lower MAE (10.63 against 13.97) while the
+MLP has the lower RMSE and the higher R2; the choice was not revisited after seeing that, because a
+test score is never used to select a model.
 
 The test split is random, so it mixes the same months as the training data; shuffled
 cross-validation reproduces the test level (`outputs/split_gap.csv`). The chronological numbers are

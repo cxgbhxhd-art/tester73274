@@ -45,13 +45,46 @@ SEARCH_SPACES = {
         "model__max_features": ["sqrt", 0.5],
         "model__class_weight": [None, "balanced"],
     },
+    "GaussianNB": {
+        "model__var_smoothing": [1e-9, 1e-8, 1e-7, 1e-6, 1e-5],
+    },
+    "KNeighborsClassifier": {
+        "model__n_neighbors": [5, 15, 35, 75],
+        "model__weights": ["uniform", "distance"],
+        "model__p": [1, 2],
+    },
+    # SVC sits inside SampledClassifier, so its settings are named estimator__<name>.
+    "SVC": {
+        "model__estimator__C": [0.1, 1, 10, 100],
+        "model__estimator__gamma": ["scale", "auto", 0.01],
+        "model__estimator__class_weight": [None, "balanced"],
+    },
+    "XGBClassifier": {
+        "model__n_estimators": [100, 200, 400],
+        "model__max_depth": [3, 4, 6],
+        "model__learning_rate": [0.03, 0.05, 0.1],
+        "model__subsample": [0.8, 1.0],
+        "model__min_child_weight": [1, 5],
+    },
+    "MLPClassifier": {
+        "model__hidden_layer_sizes": [(64,), (128,), (64, 32), (128, 64)],
+        "model__alpha": [1e-4, 1e-2, 1e-1],
+        "model__learning_rate_init": [1e-3, 5e-3],
+    },
 }
 
 # Settings sampled per model. A random search never tries more settings than exist.
+# The new candidates get fewer settings than the forest's 12 because each of their fits
+# costs more: one fit of SVC, MLP or KNN takes seconds to a minute, not a fraction of one.
 N_ITER = {
     "LogisticRegression": 12,
     "DecisionTreeClassifier": 25,
     "RandomForestClassifier": 12,
+    "GaussianNB": 5,
+    "KNeighborsClassifier": 6,
+    "SVC": 5,
+    "XGBClassifier": 10,
+    "MLPClassifier": 6,
 }
 
 
@@ -147,7 +180,7 @@ def main(refit_only=False):
     print("saved: outputs/results_classification.csv and outputs/tuning/classification_<model>.json")
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Tune the three classification models and log the tuned rows.")
+    parser = argparse.ArgumentParser(description="Tune every classification model in config.yaml and log the tuned rows.")
     parser.add_argument(
         "--refit-only",
         action="store_true",
