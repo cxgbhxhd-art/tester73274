@@ -131,6 +131,37 @@ Inputs: the 25 columns known at confirmation (`DaysInWaitingList` dropped). Targ
   while every chronological fold predicts later bookings; shuffled CV on the training split gives
   MAE 10.69 (`outputs/split_gap.csv`).
 
+## 6. Task B: IsCanceled classification
+
+Inputs: the same 25 columns as the regression. `ADR` is not among them: `split.py` keeps it only as
+the regression target. Target: `IsCanceled`.
+
+| Model | Search space | Tried |
+|---|---|---|
+| LogisticRegression | `C`, `class_weight` | 12 of 12 |
+| DecisionTreeClassifier | `max_depth`, `min_samples_leaf`, `min_samples_split`, `criterion`, `class_weight` | 25 of 288 |
+| RandomForestClassifier | `n_estimators`, `max_depth`, `min_samples_leaf`, `max_features`, `class_weight` | 12 of 240 |
+
+| Model | Stage | Accuracy | Precision | Recall | F1 | ROC-AUC | PR-AUC |
+|---|---|---|---|---|---|---|---|
+| LogisticRegression | baseline | 0.7236 | 0.5614 | 0.4495 | 0.4993 | 0.7467 | 0.5748 |
+| LogisticRegression | tuned | 0.6798 | 0.4845 | 0.6936 | 0.5705 | 0.7537 | 0.5680 |
+| DecisionTreeClassifier | baseline | 0.6689 | 0.4663 | 0.5536 | 0.5062 | 0.6367 | 0.3953 |
+| DecisionTreeClassifier | tuned | 0.6796 | 0.4842 | 0.6948 | 0.5707 | 0.7564 | 0.5838 |
+| RandomForestClassifier | baseline | 0.7560 | 0.6287 | 0.4987 | 0.5562 | 0.7862 | 0.6065 |
+| RandomForestClassifier | tuned | 0.7315 | 0.5525 | 0.6537 | 0.5989 | 0.7845 | 0.6144 |
+
+- Accuracy alone is misleading: predicting "never cancels" scores 69.3% on the scored rows.
+- `class_weight="balanced"` won for all three models. It raises recall (the hotel wants to see
+  cancellations before they happen) at the cost of precision and accuracy; ROC-AUC barely moves for
+  the linear model and the forest, so they mostly operate at a better point for F1. The tree
+  genuinely improved (ROC-AUC 0.637 to 0.756) once `min_samples_leaf` stopped it memorising.
+- Selected: tuned RandomForestClassifier, highest F1 (0.599), also the highest ROC-AUC and PR-AUC
+  among the tuned models. Figures: `classification_confusion_matrix.png`, `classification_roc.png`,
+  `classification_pr.png`.
+- Test result (deployed model, threshold 0.5): accuracy 0.782, precision 0.620, recall 0.753,
+  F1 0.680, ROC-AUC 0.865; TP 2,366, FN 776, FP 1,451, TN 5,621.
+
 ## 7. PCA and LDA
 
 `src/features/dimred.py` fits PCA on the preprocessed training matrix of the 25 model columns
