@@ -184,3 +184,64 @@ points of recall. LDA's single supervised axis keeps recall but does not beat th
 The deployed models use the original features. The fitted PCA and LDA pipelines are still saved as
 reusable artifacts (`artifacts/pca.joblib`, `artifacts/lda.joblib`, with `artifacts/dimred_metadata.json`)
 by `src/features/dimred_artifacts.py`.
+
+## 8. Task C: clustering
+
+Inputs: `LeadTime`, `TotalNights`, `TotalGuests`, `ADR` (clipped at its training 99th percentile,
+238.07) and `MarketSegment` (one-hot). All are known at confirmation and describe how and what was
+booked. `IsCanceled`, `ReservationStatus`, `ReservationStatusDate` and `AssignedRoomType` are
+refused by the script, so the segments cannot be a restatement of the outcome. The night and
+guest columns enter once, as their sums; arrival-date fields describe the calendar, not the
+booking; guest-history columns describe the guest, not this booking; and the other categorical
+columns are left out so their one-hot blocks do not outweigh the four numeric inputs. Numeric
+inputs are standardised inside the Pipeline (4 numeric plus 8 one-hot columns).
+
+Search (silhouette, with Davies-Bouldin and a rule that every cluster must hold at least 1% of the
+rows, so a solution that isolates one booking cannot win):
+
+| Algorithm | Rows | Search | Baseline | Tuned |
+|---|---|---|---|---|
+| K-Means | all 40,852 | k 2 to 10 | k = 5: 0.2329, DB 1.3741 | k = 2: 0.2588, DB 1.5337 |
+| Agglomerative | 5,000-row sample, seed 42 | ward, complete, average x k 2 to 10 | ward k = 5: 0.1825 | ward k = 2: 0.2702 |
+| Gaussian mixture | same sample | 4 covariance types x 2 to 10 components | full, 5: 0.1222, not eligible | spherical, 3: 0.2611 |
+
+The sample is used for agglomerative clustering because the full distance matrix would be
+40,852 x 40,852. Complete and average linkage reach silhouettes above 0.7 only by isolating one or
+two bookings and fail the 1% rule. Because K-Means is scored on all rows and the others on the
+sample, `src/clustering/kmeans_sample_check.py` also scores K-Means on the same 5,000 rows: its best
+eligible setting is k = 2 at 0.2614. On identical rows the best settings are ward 0.2702, K-Means
+0.2614 and GMM 0.2611, within 0.01 of each other, so no algorithm is declared the winner.
+
+Deployed segmentation: K-Means with k = 5 on all training rows. Silhouette is highest at k = 2 and
+then flat, so it cannot pick k; the inertia drop is 10.7% from 4 to 5 and 9.7% from 5 to 6, and
+k = 7, 8 and 9 have a cluster under 1%. Two clusters split the data in half and describe
+nothing, five give interpretable segments (`outputs/clusters_profile.csv`):
+
+| Cluster | Share | Lead time | Nights | Guests | ADR | Reading |
+|---|---|---|---|---|---|---|
+| 2 | 44.8% | 43 | 2.8 | 2.0 | 104 | the mass market, Online TA |
+| 0 | 17.9% | 204 | 3.3 | 2.0 | 102 | far-ahead planners |
+| 4 | 15.3% | 28 | 2.1 | 1.0 | 98 | last-minute solo bookings, the only visible Corporate share |
+| 1 | 14.6% | 70 | 3.0 | 3.1 | 174 | high-rate larger parties |
+| 3 | 7.3% | 92 | 7.9 | 2.0 | 108 | long stays |
+
+`outputs/figures/clusters_pca.png` shows the segments on the first two principal components
+(60.9% of the variance): PC1 is party size and price, PC2 is planning horizon and length of stay.
+On the 10,214 held-out bookings the deployed model gives silhouette 0.2304 and Davies-Bouldin
+1.3754 against 0.2329 and 1.3741 on training, and every cluster share moves by less than one point.
+
+## 10. The application
+
+`python main.py app` starts the Streamlit interface (`src/app/app.py`). It loads the saved
+pipelines once and never retrains on a prediction. Its nine pages cover every item the brief asks
+for: dataset information and EDA, the leakage audit (with a button that runs it), baseline versus
+tuned comparisons for all three tasks and PCA/LDA, every tuning search with its search space and
+all tried settings, a booking form with five example bookings that returns the ADR, the
+cancellation probability and the segment, the five segments with their profiles, the selected
+models with CV and test results, and the artifacts with a guarded refit button.
+
+The form only offers category values that the fitted encoder saw, derives nights, guests and the
+family flag instead of asking for them, and clips inputs at the training caps, so a typed booking
+is prepared exactly like a training row. A missing file produces a message naming the command that
+creates it, so the application also opens on a fresh ZIP before the models are fitted.
+`tests/test_app.py` opens every page and submits every example booking.
