@@ -11,7 +11,7 @@ interface and a Streamlit application.
 
 https://github.com/Mohamedbassam25/Hotel-Booking-ML
 
-Submitted commit: written in the final step of the submission (see "Submission ZIP" below).
+Submitted commit: 0315d14
 
 ## Team
 
