@@ -1,0 +1,122 @@
+# CSE382 Project Report: City Hotel Booking Demand
+
+Regression of the average daily rate (ADR), classification of cancellations (IsCanceled) and
+unsupervised segmentation of bookings, on the City Hotel (H2) dataset.
+
+Repository: https://github.com/Mohamedbassam25/Hotel-Booking-ML
+
+Every number in this report is printed by a script in the repository and is saved in `outputs/`
+or `artifacts/metadata.json`. The section notes in `src/*/NOTES.md` hold the full detail.
+
+## 1. Objective and dataset
+
+The task is a complete machine learning system on the City Hotel file H2 from António, Almeida
+and Nunes (Data in Brief, 2019): 79,330 bookings, 31 source variables, arrivals from July 2015 to
+August 2017. H2 is used alone; H1 (Resort Hotel) is never merged. Three tasks share one pipeline:
+
+- Task A, regression: predict `ADR`, the average daily rate of a booking.
+- Task B, classification: predict `IsCanceled`, whether the booking will be cancelled.
+- Task C, clustering: find booking segments without using any outcome.
+
+Source labels are kept exactly as in the article. The engineered columns map one to one to them:
+`ArrivalMonth` from `ArrivalDateMonth`, `TotalNights = StaysInWeekendNights + StaysInWeekNights`,
+`TotalGuests = Adults + Children + Babies`, `IsFamily = Children + Babies > 0`,
+`HasAgent = Agent is not NULL`, `CountryGroup` = `Country` kept for the 10 most frequent countries,
+`Other` for the rest.
+
+## 2. Data understanding and preprocessing
+
+Data understanding (`src/data/load_data.py`, `inspect_data.py`, `eda.py`):
+
+- 79,330 rows by 31 columns, 25,902 exact duplicate rows, raw cancellation rate 41.7%.
+- Missing values: `Children` 4 and `Country` 24 empty cells; `Agent` and `Company` store the text
+  `NULL`, and `Company` is 95% NULL. `Country` has 166 codes and `Agent` 224 identifiers.
+- Unusual values: 167 bookings with no guests, 1,208 with `ADR` <= 0, one `ADR` of 5,400 (median
+  99.9). Count columns are strongly right-skewed: `LeadTime` up to 629 days,
+  `StaysInWeekNights` up to 41, `PreviousBookingsNotCanceled` up to 72, `DaysInWaitingList` up to 391.
+- Text values arrived padded with spaces (for example `"BB       "`), so all text is stripped.
+- Figures: `outputs/figures/adr_hist.png`, `leadtime_hist.png`, `corr_matrix.png`,
+  `cancel_by_segment.png`.
+
+Cleaning and features (`clean_data.py`, `features.py`):
+
+| Step | Rows | Reason |
+|---|---|---|
+| Raw file | 79,330 | |
+| Remove bookings with no guests | 79,163 | not a real stay |
+| Remove `ADR` <= 0 | 78,092 | impossible price (1,071 left after the step above) |
+| Remove duplicate booking features | 51,066 | 27,026 rows whose every feature repeats an earlier row |
+
+`Company` is dropped (95% missing), `Agent` becomes `HasAgent`, `Children` missing becomes 0,
+`Country` missing becomes `Unknown`. Duplicates are removed on the engineered features with the
+target excluded, so a booking that appears many times (typically a group block) counts once and
+cannot sit on both sides of the split. For 200 feature patterns (1,675 rows) that occur with both
+outcomes, the first row is kept; this is recorded as a known limitation. The cancellation rate
+moves from 42.2% to 30.8% because the removed repeats were 63.9% cancelled and 80% of them were
+Groups or Offline TA/TO bookings, the block reservations that repeat identically.
+
+Split and scaling (`split.py`, `outliers.py`, `pipeline.py`):
+
+- 80/20 split stratified on `IsCanceled`, seed 42: 40,852 training and 10,214 test rows, 30.8%
+  cancellations in both. `ADR` leaves X here and is stored as the regression target.
+- Six count columns are capped at the training 99th percentile (for example `LeadTime` at 336,
+  `StaysInWeekNights` at 7); `ADR` is not capped. The caps are saved and reused at prediction time.
+- `build_preprocessor(X)`: median imputation and `StandardScaler` for the numeric columns,
+  most-frequent imputation and `OneHotEncoder(handle_unknown="ignore")` for the categorical
+  columns. For the 25 model inputs (19 numeric, 6 categorical) it produces 58 columns. It is always the first step of a Pipeline,
+  so it is refitted on the training part of every fold.
+
+## 3. Prediction point and leakage audit
+
+Prediction point: we predict at booking confirmation; anything unknown then is excluded. The same
+rule decides the inputs of all three tasks.
+
+| Column | Decision | Reason |
+|---|---|---|
+| `ReservationStatus`, `ReservationStatusDate` | removed | they record the outcome itself |
+| `AssignedRoomType` | removed | assigned at check-in |
+| `BookingChanges` | removed | changes happen after confirmation |
+| `DaysInWaitingList` | not used by any model | waiting days accrue after the request |
+| `DepositType` | removed | 97% of Non Refund training bookings are cancelled, the opposite of what a non-refundable deposit means, so the value behaves like an outcome record |
+| `IsCanceled` | target only | stored in `y_*.csv`; never a feature, not even for clustering |
+| `ADR` | regression target; not an input of either supervised model | `split.py` removes it from X; the clustering uses it (clipped) as a description of the booking |
+| all other columns | used | booking details and guest history known at confirmation |
+
+Indirect leakage and how it is blocked:
+
+- Preprocessing, PCA and LDA are fitted inside each fold (Pipeline), never on the full data.
+- Cross-validation is chronological on the booking date (arrival date minus `LeadTime`): each fold
+  trains on earlier bookings and validates on later ones, so no model learns from the future.
+- Tuning uses the same folds on the training split only; the test split plays no part in any choice.
+- `CountryGroup` is counted before the split; the audit recounts it on training rows only and gets
+  the same 10 countries.
+- New bookings are prepared like training rows: the H2 file numbers weeks from Sunday with week 1
+  holding 1 January (16 June 2016 is week 25, ISO week 24), and `predict.py` uses that rule, which
+  reproduces all 79,330 raw rows; inputs are clipped at the training caps.
+- `python main.py audit` runs 8 hard checks (target and outcome columns absent from X, post-booking
+  columns absent, no constant column, the country grouping, the week rule, and that only `split.py`,
+  `outliers.py`, `audit.py`, the self-check in `pipeline.py` and `final_test.py` name the test files).
+  All 8 pass.
+
+## 7. PCA and LDA
+
+`src/features/dimred.py` fits PCA on the preprocessed training matrix of the 25 model columns
+(58 columns after one-hot encoding): 21 components keep 95.3% of the variance
+(`outputs/figures/pca_explained_variance.png`). LDA has one component because the target has two
+classes. `src/features/dimred_compare.py` places PCA or LDA between the preprocessor and the
+tuned model inside the Pipeline and scores them on the same chronological folds:
+
+| Model | Features | Inputs | Accuracy | Precision | Recall | F1 | ROC-AUC |
+|---|---|---|---|---|---|---|---|
+| LogisticRegression | Original | 25 | 0.6798 | 0.4845 | 0.6936 | 0.5705 | 0.7537 |
+| LogisticRegression | PCA | 21 | 0.6776 | 0.4812 | 0.6613 | 0.5571 | 0.7447 |
+| LogisticRegression | LDA | 1 | 0.6703 | 0.4745 | 0.7018 | 0.5662 | 0.7488 |
+| RandomForest | Original | 25 | 0.7315 | 0.5525 | 0.6537 | 0.5989 | 0.7845 |
+| RandomForest | PCA | 21 | 0.7352 | 0.5764 | 0.5132 | 0.5430 | 0.7476 |
+
+With only 25 raw inputs neither model suffers from dimensionality, so compression removes
+information rather than noise: PCA lowers F1 and ROC-AUC for both models and costs the forest 14
+points of recall. LDA's single supervised axis keeps recall but does not beat the original space.
+The deployed models use the original features. The fitted PCA and LDA pipelines are still saved as
+reusable artifacts (`artifacts/pca.joblib`, `artifacts/lda.joblib`, with `artifacts/dimred_metadata.json`)
+by `src/features/dimred_artifacts.py`.
