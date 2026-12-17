@@ -97,7 +97,7 @@ python src/classification/train.py
 | DecisionTreeClassifier | `max_depth` in {3, 5, 8, 12, 20, None}; `min_samples_leaf` in {1, 5, 20, 50}; `min_samples_split` in {2, 10, 30}; `criterion` in {gini, entropy}; `class_weight` in {None, balanced} | 25 of 288 | `max_depth` = None, `min_samples_leaf` = 50, `min_samples_split` = 10, `criterion` = entropy, `class_weight` = balanced | 0.5425 |
 | RandomForestClassifier | `n_estimators` in {100, 200, 300}; `max_depth` in {8, 12, 16, None}; `min_samples_leaf` in {1, 3, 5, 10, 20}; `max_features` in {sqrt, 0.5}; `class_weight` in {None, balanced} | 12 of 240 | `n_estimators` = 300, `max_depth` = 16, `min_samples_leaf` = 10, `max_features` = 0.5, `class_weight` = balanced | 0.5619 |
 
-The best mean CV F1 is the average of the five per-fold scores during the search, so it is not the same number as the pooled F1 in the results table. `class_weight` = balanced won for all three models, which trades precision for recall on the 31% cancellation class. The first run picked the edge of two grids (`C` = 0.01 and `min_samples_leaf` = 10), so both grids were widened by one value; the best settings stayed inside the grid, which means the grid is wide enough. The forest search tried only 12 of 240 combinations to keep it affordable, so the best forest is the best of a sample, not a guaranteed optimum.
+The best mean CV F1 is the average of the five per-fold scores during the search, so it is not the same number as the pooled F1 in the results table. `class_weight` = balanced won for all three models, which trades precision for recall on the 31% cancellation class. Where the best settings sit in their grids: `C` = 0.01 for LogisticRegression is inside its grid. Two best settings sit at the upper edge of their grid, `min_samples_leaf` = 50 for the decision tree and `n_estimators` = 300 for the forest, so larger values were never tried and might score higher; that is recorded as a limitation rather than claimed as an optimum. The forest's `max_depth` = 16 and `min_samples_leaf` = 10 are inside their grids. The forest search tried only 12 of 240 combinations to keep it affordable, so the best forest is the best of a sample, not a guaranteed optimum. Each tuning file now also records its search space, scoring and number of settings tried under `search`.
 
 ### Baseline vs tuned
 
@@ -135,6 +135,25 @@ The curves show that the threshold is a choice: moving along them trades missed 
 - Selected model: the tuned row with the best F1 in `outputs/results_classification.csv`, which is `RandomForestClassifier` (F1 0.599), with the settings saved in `outputs/tuning/classification_RandomForestClassifier.json`. `selected_model()` in `tune.py` makes this choice, so rerunning the search can change the model without editing `train.py`.
 - `train()` in `src/classification/train.py` fits that pipeline (shared preprocessor plus model) on all 40,852 training rows and 25 input columns, then saves it with `joblib.dump(..., compress=3)` to `artifacts/classification.joblib`, the path set in `config.yaml`. It takes about 10 seconds and the file is about 16 MB. The test set is not opened; the single final evaluation on it belongs to `final_test.py`.
 - How to use the artifact: `joblib.load("artifacts/classification.joblib")` gives a plain scikit-learn Pipeline. `predict_proba` on a DataFrame with the 25 training columns returns the cancellation probability in column 1, and the application compares it with the 0.5 threshold. `train()` returns the path, model name, settings, fit seconds and column list.
-- `*.joblib` files are ignored by git, so each team member creates the file locally with `python src/classification/train.py` after the tuning step has produced the search results.
+- The team commits `artifacts/classification.joblib` to the repository so the application runs from a fresh clone; `python src/classification/train.py` rebuilds it from the saved search results. The file is left out of the submission ZIP, as the brief asks.
 - Checks run: the loaded file gives the same probabilities as a freshly fitted pipeline (largest difference 2e-16), and the columns have the same names and order as the data `fit_artifacts.py` uses.
 - Limitation: the balanced class weights push the forest toward predicting cancellations (at the 0.5 threshold it flags 36.3% of the scored bookings while 30.7% really cancel), so the probability should be read as a risk score, not as the literal chance that the booking cancels.
+
+## 9. Final test result
+
+`src/evaluation/final_test.py` scored the deployed `artifacts/classification.joblib` on the locked test split (10,214 rows, 3,142 cancellations) at the 0.5 threshold. The settings and the model were fixed before this run, and nothing was changed after it. The numbers are in `outputs/final_test_results.csv`.
+
+| Model | Accuracy | Precision | Recall | F1 | ROC-AUC | PR-AUC |
+|---|---|---|---|---|---|---|
+| RandomForestClassifier (tuned) | 0.7820 | 0.6199 | 0.7530 | 0.6800 | 0.8645 | 0.7432 |
+
+| | Predicted cancel | Predicted no cancel |
+|---|---|---|
+| Actual cancel | TP 2,366 | FN 776 |
+| Actual no cancel | FP 1,451 | TN 5,621 |
+
+1. On the test bookings the model catches 75.3% of the real cancellations (2,366 of 3,142) and flags 20.5% of the kept bookings by mistake (1,451 of 7,072).
+2. Accuracy 0.782 is about 9 points above the "never cancels" rule, which would score 0.692 on this test set (7,072 of 10,214).
+3. The test scores are higher than the chronological cross-validation (F1 0.599, ROC-AUC 0.784). The test split is random, so test bookings come from the same months as the training bookings, while every chronological fold predicts later bookings from earlier ones. Scoring the same tuned pipeline with shuffled stratified 5-fold cross-validation on the training set gives F1 0.676 and ROC-AUC 0.858, close to the test result, so the gap comes from the type of split, not from leakage.
+4. For bookings in a future period, the chronological F1 of 0.599 is the more realistic estimate.
+5. An earlier test run (F1 0.6804, ROC-AUC 0.8644) scored a build of the artifact that was fitted before the outlier caps were applied. The artifact was refitted on the capped training data that every cross-validation score uses, and the table above is for the model the application serves.
