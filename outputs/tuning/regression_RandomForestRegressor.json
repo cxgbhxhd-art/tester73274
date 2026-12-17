@@ -1,4 +1,43 @@
 {
+  "search": {
+    "task": "regression",
+    "model": "RandomForestRegressor",
+    "method": "RandomizedSearchCV",
+    "search_space": {
+      "model__n_estimators": [
+        100,
+        200,
+        300
+      ],
+      "model__max_depth": [
+        10,
+        15,
+        20,
+        null
+      ],
+      "model__min_samples_leaf": [
+        1,
+        2,
+        5
+      ],
+      "model__max_features": [
+        0.3,
+        0.5,
+        "sqrt",
+        1.0
+      ]
+    },
+    "settings_in_space": 144,
+    "settings_tried": 12,
+    "scoring": "neg_mean_absolute_error",
+    "selection_metric": "mae",
+    "selection_direction": "minimize",
+    "cv": "chronological 5-fold on booking date (TimeSeriesSplit over booking days)",
+    "training_rows": 40852,
+    "seed": 42,
+    "note": "scores are negative MAE: the best score is the one closest to zero",
+    "note_backfill": "search record added in the final review from the tune.py search space; the search itself was not rerun"
+  },
   "best_params_": {
     "model__n_estimators": 100,
     "model__min_samples_leaf": 1,
