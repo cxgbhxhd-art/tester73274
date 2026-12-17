@@ -19,6 +19,7 @@ from pathlib import Path
 
 import pandas as pd
 import streamlit as st
+import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
@@ -110,12 +111,27 @@ def artifacts_or_none():
         return None
 
 
+@st.cache_data
+def configured_models(task: str) -> tuple:
+    """The models config.yaml runs for one task, in its order."""
+    config = yaml.safe_load((REPO_ROOT / "config.yaml").read_text(encoding="utf-8"))
+    return tuple(config["tasks"][task]["models"])
+
+
 def table(name: str):
     path = OUTPUTS / name
     if not path.exists():
         st.info(f"outputs/{name} has not been created yet. Run `python main.py train --task all`.")
         return None
-    return read_csv(str(path))
+    frame = read_csv(str(path))
+    # outputs/results_<task>.csv keeps a row for every model ever scored, including models the
+    # pipeline no longer runs; every page shows only the models config.yaml lists now, exactly
+    # as src/evaluation/compare_supervised.py does for the comparison tables.
+    if name.startswith("results_") and "model" in frame.columns:
+        task = name[len("results_"):-len(".csv")]
+        if task in ("regression", "classification", "clustering"):
+            frame = frame[frame["model"].isin(configured_models(task))]
+    return frame
 
 
 def show_table(frame, **kwargs):
@@ -323,7 +339,9 @@ def page_comparison():
     regression_tab, classification_tab, dimred_tab, clustering_tab = st.tabs(
         ["Regression (ADR)", "Classification (IsCanceled)", "PCA and LDA", "Clustering"])
     with regression_tab:
-        st.write(f"Selection rule: lowest tuned MAE. Selected: **{models.get('adr', {}).get('selected_model', 'n/a')}**.")
+        st.write(f"Selection rule: lowest tuned MAE, with the tie-band recorded in config.yaml "
+                 f"(rows within 0.05 MAE are tied and the lower RMSE decides). Selected: "
+                 f"**{models.get('adr', {}).get('selected_model', 'n/a')}**.")
         supervised_comparison("regression", ["mae", "rmse", "r2", "mse"], {"mae", "rmse", "mse"})
     with classification_tab:
         st.write(f"Selection rule: highest tuned F1 for the cancellation class. Selected: "

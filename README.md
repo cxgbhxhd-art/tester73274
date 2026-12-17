@@ -130,9 +130,10 @@ ADR regression (selection: lowest tuned MAE)
 | LinearRegression | 22.28 | 22.28 | 39.37 | 0.325 |
 | DecisionTreeRegressor | 24.11 | 21.02 | 40.24 | 0.295 |
 | RandomForestRegressor | 19.31 | 18.62 | 37.42 | 0.390 |
-| **MLPRegressor** | 18.40 | **17.89** | 36.36 | 0.425 |
+| **XGBRegressor** | 18.20 | **17.91** | 38.20 | 0.365 |
 
-Selected: MLPRegressor (lowest tuned MAE, and the lowest RMSE and highest R2 as well).
+Selected: XGBRegressor (lowest tuned MAE, 0.72 ahead of the tuned forest; the forest still has the
+lower RMSE and the higher R2, and the rule in `config.yaml` reads MAE first).
 
 IsCanceled classification (selection: highest tuned F1 for the cancellation class)
 
@@ -167,27 +168,29 @@ Final test of the deployed models (10,214 bookings)
 
 | Model | Test result | Chronological CV | Shuffled CV on train |
 |---|---|---|---|
-| MLPRegressor (current build) | MAE 13.97, RMSE 20.12, R2 0.744 | MAE 17.89 | MAE 13.82 |
+| XGBRegressor (current build) | MAE 11.99, RMSE 19.74, R2 0.753 | MAE 17.91 | MAE 11.83 |
 | RandomForestRegressor (previous build) | MAE 10.63, RMSE 22.10, R2 0.691 | MAE 18.62 | MAE 10.69 |
 | RandomForestClassifier | F1 0.680, recall 0.753, ROC-AUC 0.865 | F1 0.599 | F1 0.676 |
 | K-Means, k = 5 | silhouette 0.2304 | silhouette 0.2329 on train | |
 
-The deployed regression model is the MLP, chosen by the cross-validation rule before the test split
-was scored. On the test rows the previous forest has the lower MAE (10.63 against 13.97) while the
-MLP has the lower RMSE and the higher R2; the choice was not revisited after seeing that, because a
-test score is never used to select a model.
+The deployed regression model is XGBRegressor, chosen by the cross-validation rule before the test
+split was scored. On the test rows the previous forest has the lower MAE (10.63 against 11.99) while
+the boosted model has the lower RMSE and the higher R2; the choice was not revisited after seeing
+that, because a test score is never used to select a model.
 
 The test split is random, so it mixes the same months as the training data; shuffled
 cross-validation reproduces the test level (`outputs/split_gap.csv`). The chronological numbers are
 the realistic estimate for future bookings.
 
-The test split has been scored three times in total, once per artifact build. The first run
+The test split has been scored four times in total, once per artifact build. The first run
 (`outputs/final_test_results_previous_build.csv`, regression MAE 10.62, classification F1 0.680)
 scored a build fitted before the outlier caps; the second (`outputs/final_test_results_rf_build.csv`,
-MAE 10.63, F1 0.680) scored the capped random-forest build; the third is the official one for the
-models the application serves (MAE 13.97, F1 0.680), and its classification numbers are identical to
-the second because that artifact did not change. No model, setting or threshold was chosen from any
-of the three runs. Details: `src/evaluation/NOTES.md`, section 8.3.
+MAE 10.63, F1 0.680) scored the capped random-forest build; the third
+(`outputs/final_test_results_mlp_build.csv`, MAE 13.97, F1 0.680) scored the MLP build; the fourth is
+the official one for the models the application serves now (MAE 11.99, F1 0.680), and its
+classification numbers are identical to the previous two because that artifact did not change. No
+model, setting or threshold was chosen from any of the four runs. Details:
+`src/evaluation/NOTES.md`, section 8.3.
 
 ## Leakage controls
 

@@ -111,8 +111,9 @@ Indirect leakage and how it is blocked:
 - Tuning (`src/tuning/search.py`): `RandomizedSearchCV` on the same chronological folds, the
   scoring and selection rule read from `config.yaml` (regression: minimise MAE; classification:
   maximise F1). Every search writes all tried settings and scores to `outputs/tuning/`.
-- Baseline means library defaults (plus `max_iter` raised only so the solver converges); tuned
-  means the best setting of the search, refitted and scored on the same folds as the baseline.
+- Baseline means library defaults (plus the settings that only affect speed and logging, such as
+  `n_jobs` and XGBoost's `verbosity`); tuned means the best setting of the search, refitted and
+  scored on the same folds as the baseline.
 
 ## 5. Task A: ADR regression
 
@@ -124,7 +125,7 @@ Inputs: the 25 columns known at confirmation (`DaysInWaitingList` dropped). Targ
 | LinearRegression | `fit_intercept`, `positive` | 4 of 4 |
 | DecisionTreeRegressor | `max_depth`, `min_samples_leaf`, `min_samples_split`, `max_features` | 25 of 210 |
 | RandomForestRegressor | `n_estimators`, `max_depth`, `min_samples_leaf`, `max_features` | 12 of 144 |
-| MLPRegressor | `hidden_layer_sizes`, `alpha`, `learning_rate_init` | 6 of 24 |
+| XGBRegressor | `n_estimators`, `max_depth`, `learning_rate`, `subsample`, `min_child_weight` | 10 of 144 |
 
 | Model | Stage | MAE | RMSE | R2 |
 |---|---|---|---|---|
@@ -134,23 +135,25 @@ Inputs: the 25 columns known at confirmation (`DaysInWaitingList` dropped). Targ
 | DecisionTreeRegressor | tuned | 21.02 | 40.24 | 0.295 |
 | RandomForestRegressor | baseline | 19.31 | 39.60 | 0.317 |
 | RandomForestRegressor | tuned | 18.62 | 37.42 | 0.390 |
-| MLPRegressor | baseline | 18.40 | 36.74 | 0.412 |
-| MLPRegressor | tuned | 17.89 | 36.36 | 0.425 |
+| XGBRegressor | baseline | 18.20 | 41.93 | 0.234 |
+| XGBRegressor | tuned | 17.91 | 38.20 | 0.365 |
 
 - Tuning found the linear defaults already best. It helped the tree most (MAE 24.11 to 21.02) by
   limiting leaf size so the tree stops memorising bookings.
-- The network is the best row on all three metrics: the lowest MAE (17.89), the lowest RMSE (36.36)
-  and the highest R2 (0.425). Its baseline was already strong (18.40), so most of its advantage
-  comes from the model, not from the search.
-- Selected: tuned MLPRegressor (one hidden layer of 64 units, `alpha` 0.01), 0.73 MAE ahead of the
-  tuned forest (18.62). It also has the lowest RMSE and the highest R2, so the choice does not
-  depend on the metric.
+- The boosted trees are the best row on MAE: the lowest average error (17.91) and the best untuned
+  baseline (18.20, ahead of the tuned forest's 18.62). Tuning (400 trees, depth 6, learning rate
+  0.05, subsample 0.8, 5 rows per leaf) cuts the RMSE by 3.73 and lifts R2 from 0.234 to 0.365,
+  because the default 100 shallow trees miss the expensive bookings badly.
+- Selected: tuned XGBRegressor, 0.72 MAE ahead of the tuned forest (18.62). It does not lead on
+  everything: the forest has the lower RMSE (37.42 against 38.20) and the higher R2 (0.390 against
+  0.365). The rule in `config.yaml` reads MAE first, so the boosted model is deployed, and both
+  numbers are stated here rather than hidden.
 - RMSE is about twice MAE: a few very high prices produce large errors.
-- Residuals (`outputs/figures/regression_residuals.png`) have a median of +1.22 for the deployed
-  MLP: the network is almost unbiased in the middle of the price range and can predict above the
-  prices it was trained on (its largest prediction is 348.75). The forest it replaced had a median
-  residual of +8.72, because a tree cannot predict above the values it has seen; that bias is gone,
-  and the price is a larger average error on the very expensive bookings.
+- Residuals (`outputs/figures/regression_residuals.png`) have a median of +5.85 for the deployed
+  XGBRegressor and 63% of the validation bookings are under-predicted, so the ensemble still leans
+  low; that is less biased than the forest of the previous build, whose median residual was +8.72.
+  Its largest prediction is 892.55, because boosting sums many small steps, and the RMSE (38.20
+  against the MAE of 17.91) is still driven by a few very expensive bookings.
 - Test result (deployed model, 10,214 bookings): see section 9.
 
 ## 6. Task B: IsCanceled classification
@@ -268,11 +271,11 @@ Selection rules are fixed in `config.yaml` before any test score exists: lowest 
 regression, highest tuned CV F1 for classification. Regression also records a tie-break, for rows
 within 0.05 MAE of the best (RMSE decides, and if RMSE were a tie as well the model that trains
 deterministically at its documented settings would win); the four rows here do not need it, because
-MLPRegressor leads the next row by 0.73 MAE.
+XGBRegressor leads the next row by 0.72 MAE.
 
 | Task | Rule outcome |
 |---|---|
-| Regression | MLPRegressor has the lowest tuned MAE (17.894), 0.73 ahead of the random forest (18.622), and the lowest RMSE (36.357) and highest R2 (0.425) as well |
+| Regression | XGBRegressor has the lowest tuned MAE (17.905), 0.72 ahead of the random forest (18.621); the forest still has the lower RMSE (37.421 against 38.202) and the higher R2 (0.390 against 0.365), and the rule reads MAE first |
 | Classification | RandomForestClassifier has the highest tuned F1 (0.599), 0.019 ahead of XGBoost; no tie-break needed |
 
 `src/inference/fit_artifacts.py` fits the selected pipelines on all 40,852 training rows and saves
@@ -281,7 +284,7 @@ locked test rows:
 
 | Build | Model | Chronological CV | Shuffled CV on train | Locked test |
 |---|---|---|---|---|
-| Current | MLPRegressor | MAE 17.89, R2 0.425 | MAE 13.82, R2 0.519 | MAE 13.97, RMSE 20.12, R2 0.744 |
+| Current | XGBRegressor | MAE 17.91, R2 0.365 | MAE 11.83, R2 0.533 | MAE 11.99, RMSE 19.74, R2 0.753 |
 | Previous | RandomForestRegressor | MAE 18.62, R2 0.390 | MAE 10.69, R2 0.542 | MAE 10.63, RMSE 22.10, R2 0.691 |
 | Current | RandomForestClassifier | F1 0.599, ROC-AUC 0.784 | F1 0.676, ROC-AUC 0.858 | F1 0.680, ROC-AUC 0.865 |
 
@@ -289,33 +292,35 @@ Both regression rows are kept, each labelled with the build it belongs to: the c
 `outputs/final_test_results.csv` and the previous one is `outputs/final_test_results_rf_build.csv`.
 
 **The test split prefers the model that cross-validation did not.** On the same 10,214 bookings the
-random forest scores MAE 10.63 against the MLP's 13.97, while the MLP is better on RMSE (20.12
-against 22.10) and R2 (0.744 against 0.691). The deployed model is still the MLP: the rule was
-fixed before the test split was scored, the test rows were not used to choose a model, and changing
-the choice now would mean selecting the model from the test set, which is the one thing the
-protocol forbids.
+random forest scores MAE 10.63 against the boosted model's 11.99, while the boosted model is better
+on RMSE (19.74 against 22.10) and R2 (0.753 against 0.691). The deployed model is still
+XGBRegressor: the rule was fixed before the test split was scored, the test rows were not used to
+choose a model, and changing the choice now would mean selecting the model from the test set, which
+is the one thing the protocol forbids.
 
 Two things make the disagreement smaller than it looks. The shuffled CV rows show that both models
-behave on the test split exactly as they do when the folds mix periods: the MLP goes from 17.89
-chronological to 13.82 shuffled, and its test MAE is 13.97; the forest went from 18.62 to 10.69 and
+behave on the test split as they do when the folds mix periods: XGBRegressor goes from 17.91
+chronological to 11.83 shuffled, and its test MAE is 11.99; the forest went from 18.62 to 10.69 and
 its test MAE was 10.63. So the gap between the two models on the test split is the same gap they
 show under shuffled folds, not a test-set accident, and the chronological order (the realistic
-estimate for a future booking) reverses it in the forest's favour by only 0.73 MAE. The two models
-also differ in what they miss: the forest has the lower average error, the MLP the lower
-root-mean-square error, which is the metric that punishes the large misses.
+estimate for a future booking) reverses it in the forest's favour by 0.72 MAE. The two models also
+differ in what they miss: on the test rows the forest has the lower average error, the boosted model
+the lower root-mean-square error, which is the metric that punishes the large misses.
 
 `final_test.py` stamps its results with the artifacts' `fitted_at` and refuses to score the same
 build twice, so a test number always belongs to the model the application serves.
 
-Integrity note: the test split has now been scored three times in total, once per artifact build.
+Integrity note: the test split has now been scored four times in total, once per artifact build.
 The first run scored a build fitted before the outlier caps (regression MAE 10.6207, classification
 F1 0.6804) and is kept unchanged in `outputs/final_test_results_previous_build.csv`. The second
 scored the capped random-forest build (MAE 10.6350, F1 0.6800) and is kept in
-`outputs/final_test_results_rf_build.csv`. The third scored the current build, in which the
-candidate models were added and the selection rule moved the regression artifact from the forest to
-the MLP (MAE 13.9671, F1 0.6800). No model, setting, threshold or feature was chosen from any of
-the three results; the classification numbers are identical across the second and third builds
-because that artifact did not change.
+`outputs/final_test_results_rf_build.csv`. The third scored the build in which the candidate models
+were added and the selection rule moved the regression artifact from the forest to the MLP (MAE
+13.9671, F1 0.6800), kept in `outputs/final_test_results_mlp_build.csv`. The fourth scored the
+current build, in which the regression set was reduced to XGBRegressor in place of the MLP (MAE
+11.985, F1 0.6800). No model, setting, threshold or feature was chosen from any of the four
+results; the classification numbers are identical across the last three builds because that
+artifact did not change.
 
 ## 10. The application
 
@@ -344,7 +349,11 @@ changed); when the candidate models were added the supervised side was rerun the
 rows for the three original models per task reproduced their earlier values, which is the check that
 the new code did not disturb them. Reducing the set to four models per task removed rows and code
 paths only: the four kept models, their settings and their folds are unchanged, so their rows are
-the same records and the comparison tables were rebuilt from them. A submission ZIP, which has no
+the same records and the comparison tables were rebuilt from them. On 17 December the regression set
+was changed once more, from MLPRegressor to XGBRegressor: the four regression models were
+re-baselined, re-tuned and re-compared on the same folds, the three kept rows reproduced their
+earlier values, and the artifact, the two figures, the split-gap table and the one-time test row
+were rebuilt with them. A submission ZIP, which has no
 fitted models, was also run from an
 empty folder with `python main.py train --task all`, which fits the K-Means artifact before the
 clustering profile needs it. 22 pytest tests pass with the models; without them the 7
@@ -377,6 +386,6 @@ Each member's commits are in the repository history under their own GitHub accou
   a calibrated probability; the 0.5 threshold was not optimised.
 - `ArrivalDateYear` is an input, so the models learn the price level of 2015 to 2017 and would need
   retraining for later years.
-- The MLP's optimizer had not fully converged at its 400-iteration cap on some folds. Raising the
-  cap to 800 was tried on the same folds and scored worse on validation (MAE 19.14 against 18.40),
-  so 400 was kept rather than raised further.
+- The boosted model was tuned with 10 of its 144 settings, so its best setting is the best of a
+  sample, not a guaranteed optimum; `n_estimators` 400 is the largest value in its grid, so a longer
+  ensemble was never tried.

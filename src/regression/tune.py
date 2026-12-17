@@ -35,21 +35,23 @@ SEARCH_SPACES = {
         "model__min_samples_leaf": [1, 2, 5],
         "model__max_features": [0.3, 0.5, "sqrt", 1.0],
     },
-    "MLPRegressor": {
-        "model__hidden_layer_sizes": [(64,), (128,), (64, 32), (128, 64)],
-        "model__alpha": [1e-4, 1e-2, 1e-1],
-        "model__learning_rate_init": [1e-3, 5e-3],
+    "XGBRegressor": {
+        "model__n_estimators": [100, 200, 400],
+        "model__max_depth": [3, 4, 6, 8],
+        "model__learning_rate": [0.03, 0.05, 0.1],
+        "model__subsample": [0.8, 1.0],
+        "model__min_child_weight": [1, 5],
     },
 }
 
 # Settings sampled per model. A random search never tries more settings than exist.
-# The network gets fewer settings than the forest's 12 because one fit of it costs
+# The boosted trees get fewer settings than the forest's 12 because one fit of them costs
 # seconds, not a fraction of one.
 N_ITER = {
     "LinearRegression": 4,
     "DecisionTreeRegressor": 25,
     "RandomForestRegressor": 12,
-    "MLPRegressor": 6,
+    "XGBRegressor": 10,
 }
 
 

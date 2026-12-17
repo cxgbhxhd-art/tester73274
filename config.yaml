@@ -30,7 +30,7 @@ tasks:
       - LinearRegression
       - DecisionTreeRegressor
       - RandomForestRegressor
-      - MLPRegressor
+      - XGBRegressor
     selection:
       metric: mae
       direction: minimize

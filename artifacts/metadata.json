@@ -1,5 +1,5 @@
 {
-  "fitted_at": "2026-12-17T07:04:43+0200",
+  "fitted_at": "2026-12-17T16:03:02+0200",
   "training_rows": 40852,
   "input_columns": [
     "LeadTime",
@@ -49,12 +49,12 @@
     "adr": {
       "artifact": "artifacts/regression.joblib",
       "description": "src/regression/train.py, the tuned model selected in outputs/results_regression.csv",
-      "selected_model": "MLPRegressor",
+      "selected_model": "XGBRegressor",
       "cv": "chronological 5-fold (booking date)",
       "scores": {
-        "mae": 17.893881339270866,
-        "rmse": 36.35739684729658,
-        "r2": 0.424532885745816
+        "mae": 17.9052570419853,
+        "rmse": 38.20198169491931,
+        "r2": 0.3646592176632262
       }
     },
     "cancel": {
@@ -102,5 +102,5 @@
     "pandas": "2.3.3",
     "numpy": "2.2.6"
   },
-  "elapsed_seconds": 31.1
+  "elapsed_seconds": 27.3
 }

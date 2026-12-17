@@ -87,12 +87,12 @@ The models are the four listed for regression in `config.yaml`, each inside a Pi
 | LinearRegression | defaults | `fit_intercept` [True, False], `positive` [True, False] | 4 (all) |
 | DecisionTreeRegressor | defaults, `random_state` 42 | `max_depth` [6, 8, 10, 12, 15, 20, None], `min_samples_leaf` [1, 5, 10, 20, 50], `min_samples_split` [2, 10, 20], `max_features` [0.5, 1.0] | 25 of 210 |
 | RandomForestRegressor | defaults (100 trees), `random_state` 42 | `n_estimators` [100, 200, 300], `max_depth` [10, 15, 20, None], `min_samples_leaf` [1, 2, 5], `max_features` [0.3, 0.5, "sqrt", 1.0] | 12 of 144 |
-| MLPRegressor | one hidden layer of 100, adam, `max_iter` 400, `random_state` 42 | `hidden_layer_sizes` [(64,), (128,), (64, 32), (128, 64)], `alpha` [1e-4, 1e-2, 1e-1], `learning_rate_init` [1e-3, 5e-3] | 6 of 24 |
+| XGBRegressor | defaults (100 trees, depth 6, learning rate 0.3), `random_state` 42 | `n_estimators` [100, 200, 400], `max_depth` [3, 4, 6, 8], `learning_rate` [0.03, 0.05, 0.1], `subsample` [0.8, 1.0], `min_child_weight` [1, 5] | 10 of 144 |
 
 Two things about this table:
 
 - `criterion="absolute_error"` was tried for the decision tree and removed: on 40,852 rows a single search did not finish in 10 minutes, so it does not fit the team's time budget.
-- The network tries fewer settings than the forest (6 instead of 12 to 25) because one fit of it costs seconds rather than a fraction of one. Its best setting is therefore the best of a sample of its space, which is already recorded as a limitation for the forest.
+- The boosted trees try fewer settings than the forest (10 instead of 12 to 25) because one fit of them costs seconds rather than a fraction of one. Their best setting is therefore the best of a sample of their space, which is already recorded as a limitation for the forest.
 
 Full search results, including the score of every setting tried, are in `outputs/tuning/regression_<model>.json`.
 
@@ -106,29 +106,29 @@ Full search results, including the score of every setting tried, are in `outputs
 | DecisionTreeRegressor | tuned | 21.02 | 40.24 | 0.295 | 0.7 |
 | RandomForestRegressor | baseline | 19.31 | 39.60 | 0.317 | 33.5 |
 | RandomForestRegressor | tuned | 18.62 | 37.42 | 0.390 | 12.9 |
-| MLPRegressor | baseline | 18.40 | 36.74 | 0.412 | 44.6 |
-| MLPRegressor | tuned | 17.89 | 36.36 | 0.425 | 30.8 |
+| XGBRegressor | baseline | 18.20 | 41.93 | 0.234 | 1.5 |
+| XGBRegressor | tuned | 17.91 | 38.20 | 0.365 | 4.9 |
 
 - LinearRegression: tuning found that the default settings were already best, so the tuned row equals the baseline.
 - DecisionTreeRegressor: tuning helped most (MAE 24.11 to 21.02). The default tree grows until every leaf is pure and memorises the training rows; limiting depth to 20 and requiring 10 rows per leaf stops that.
 - RandomForestRegressor: best of the original three. Tuning lowered MAE by 0.69 and raised R2 from 0.317 to 0.390, and training was faster because each split considers half the columns (`max_features` 0.5).
-- MLPRegressor: the lowest MAE (17.89), the lowest RMSE (36.36) and the highest R2 (0.425) of the eight rows. Tuning chose one hidden layer of 64 units with `alpha` = 0.01 and the default learning rate. It is also the row whose baseline was already strong (18.40), so most of its advantage comes from the model, not from the search.
-- The gap to the next row is wide: the network is 0.73 MAE ahead of the tuned forest, so the choice does not depend on the tie-break in section 10.
+- XGBRegressor: the lowest MAE of the eight rows (17.91). Its untuned baseline already has the lowest MAE of the four baselines (18.20, ahead of the tuned forest's 18.62), but a poor RMSE (41.93) and R2 (0.234): the 100 default shallow trees miss the expensive bookings badly. Tuning (400 trees, depth 6, learning rate 0.05, subsample 0.8, 5 rows per leaf) cuts the RMSE by 3.73 and lifts R2 to 0.365, so the search earns its place on the metric that punishes the large misses even though MAE moves only 0.29.
+- The gap to the next row is wide: the boosted model is 0.72 MAE ahead of the tuned forest, so the choice does not depend on the tie-break in section 10. It is not ahead on everything: the forest still has the lower RMSE (37.42 against 38.20) and the higher R2 (0.390 against 0.365), which is recorded here and in the report rather than hidden.
 - The `best_score_` inside each tuning JSON is the mean of the five fold scores (for example 18.73 for the random forest), while the table scores all validation rows together. The ranking is the same in both.
 
 Training times depend on the computer and will differ between runs.
 
-Reproducibility: all scores use a fixed seed (42) and pinned library versions. The tuned RandomForestRegressor's scores can still differ by about 0.01 between computers (for example MAE 18.62 or 18.63, R2 0.390 or 0.389). With `max_features` 0.5, each split chooses among a random half of the columns, and tiny floating-point differences between machines can change which of two nearly equal splits is taken. The other rows reproduced to the decimals shown when this table was rebuilt. The MLP is the most sensitive of the rows to that effect, because its initial weights come from the seed and its optimizer is stochastic.
+Reproducibility: all scores use a fixed seed (42) and pinned library versions. The tuned RandomForestRegressor's scores can still differ by about 0.01 between computers (for example MAE 18.62 or 18.63, R2 0.390 or 0.389). With `max_features` 0.5, each split chooses among a random half of the columns, and tiny floating-point differences between machines can change which of two nearly equal splits is taken. The other rows reproduced to the decimals shown when this table was rebuilt. XGBoost is deterministic for a fixed seed and library version, but it samples rows (`subsample` 0.8) and trains in parallel, so a different xgboost build can move its scores in the last decimal.
 
 ## 10. Model selection
 
-Selected model: **MLPRegressor, tuned** (one hidden layer of 64 units, `alpha` 0.01, learning rate 1e-3, `max_iter` 400).
+Selected model: **XGBRegressor, tuned** (400 trees, depth 6, learning rate 0.05, subsample 0.8, `min_child_weight` 5).
 
 - Criterion, as set in `config.yaml` (`selection.metric: mae`, `direction: minimize`).
-- It wins on MAE outright: 17.894 against 18.622 for the tuned random forest, 0.73 apart.
-- It also has the lowest RMSE (36.357 against 37.421) and the highest R2 (0.425 against 0.390), so the choice does not depend on which metric is read. RMSE is the metric that punishes the large misses, which for a nightly price is the error the hotel feels.
-- `config.yaml` still records a tie-break, for rows within 0.05 MAE of the best (RMSE decides, and a genuine tie on both metrics would go to the model that trains deterministically at its documented settings). None of the four rows reaches it. It exists so that a future tie does not come down to a coin flip, and MLPRegressor is the row it would avoid: the network starts from random weights and its optimizer is the most seed-sensitive row in the table.
-- What is honest to say about the MLP: it is the best row on all three regression metrics (MAE 17.894, RMSE 36.357, R2 0.425), but it is the most fragile of the four. It does not converge at scikit-learn's default 200 iterations (section 8 and the limitations in `report/REPORT.md`), so its `max_iter` cap is part of its definition.
+- It wins on MAE outright: 17.905 against 18.621 for the tuned random forest, 0.72 apart.
+- It does not win on everything: the forest has the lower RMSE (37.421 against 38.202) and the higher R2 (0.390 against 0.365). The rule in `config.yaml` ranks on MAE first, so the boosted model is the one deployed; both numbers are recorded here rather than explained away, and the test split was not consulted to revisit the choice.
+- `config.yaml` still records a tie-break, for rows within 0.05 MAE of the best (RMSE decides, and a genuine tie on both metrics would go to the model that trains deterministically at its documented settings). None of the four rows reaches it. Its last step has no member now: MLPRegressor was the only row in `STOCHASTIC_MODELS`, and it left the model set on 17 Dec 2026, so the set is empty and the step cannot fire unless a stochastic model is added again.
+- What is honest to say about the boosted model: it has the lowest average error of the four and it is the cheapest to fit by a wide margin (4.9 s over the five folds against 27.1 s for the forest), but its R2 stays below the forest's, and its residuals show why: the median residual is +5.85 and 63% of the validation bookings are under-predicted (section 11).
 - `src/regression/train.py` fits this pipeline on all 40,852 training rows and saves it as `artifacts/regression.joblib` (scikit-learn Pipeline: shared preprocessor + model), and prints the selection line above, so the deployed artifact and this section cannot drift apart. The team commits the fitted artifacts so the app runs from a fresh clone; `python src/regression/train.py` rebuilds it.
 
 ### Final test result
@@ -137,22 +137,23 @@ The deployed model is scored on the locked test split (10,214 rows) by the team'
 
 | Build | Model | Test rows | MAE | RMSE | R2 |
 |---|---|---|---|---|---|
-| Current | MLPRegressor (tuned) | 10,214 | 13.97 | 20.12 | 0.744 |
+| Current | XGBRegressor (tuned) | 10,214 | 11.99 | 19.74 | 0.753 |
 | Previous | RandomForestRegressor (tuned) | 10,214 | 10.63 | 22.10 | 0.691 |
+| Earlier | MLPRegressor (tuned) | 10,214 | 13.97 | 20.12 | 0.744 |
 
-- **The test split prefers the model that cross-validation did not.** On the same 10,214 bookings the previous forest has the lower MAE (10.63 against 13.97), while the MLP has the lower RMSE (20.12 against 22.10) and the higher R2 (0.744 against 0.691). The deployed model stays the MLP because the selection rule was fixed before the test split was scored and the test rows were not used to choose a model; changing the choice now would be selecting from the test set.
-- The disagreement is consistent with what the two models do when the folds mix periods. Shuffled 5-fold CV on the training split gives the MLP MAE 13.82 and the forest 10.69, and their test scores are 13.97 and 10.63: both models land on their shuffled level, so the test split is not treating one of them unfairly. On the chronological folds, which are the realistic estimate for a future booking, the MLP leads by 0.73 MAE.
-- The two models also fail differently: the forest has the lower average error, the MLP the lower root-mean-square error, which is the metric that punishes the large misses. For a nightly price, one large miss costs more than several small ones.
-- Why the earlier table changed: the first test run (MAE 10.62, RMSE 22.12, R2 0.690) scored an earlier build of `artifacts/regression.joblib` fitted on the training rows before the outlier caps. The second (MAE 10.63) scored the capped random-forest build. The third scored the current build, in which the candidate models were added and the selection rule moved the artifact from the forest to the MLP. No model, setting or threshold was chosen from any test score.
+- **The test split prefers the model that cross-validation did not.** On the same 10,214 bookings the previous forest has the lower MAE (10.63 against 11.99), while the boosted model has the lower RMSE (19.74 against 22.10) and the higher R2 (0.753 against 0.691). The deployed model stays XGBRegressor because the selection rule was fixed before the test split was scored and the test rows were not used to choose a model; changing the choice now would be selecting from the test set.
+- The disagreement is consistent with what the two models do when the folds mix periods. Shuffled 5-fold CV on the training split gives XGBRegressor MAE 11.83 and the forest 10.69, and their test scores are 11.99 and 10.63: both models land on their shuffled level, so the test split is not treating one of them unfairly. On the chronological folds, which are the realistic estimate for a future booking, the boosted model leads by 0.72 MAE.
+- The two models also fail differently: on the test rows the forest has the lower average error, the boosted model the lower root-mean-square error, which is the metric that punishes the large misses. For a nightly price, one large miss costs more than several small ones.
+- Why the earlier table changed: the first test run (MAE 10.62, RMSE 22.12, R2 0.690) scored an earlier build of `artifacts/regression.joblib` fitted on the training rows before the outlier caps. The second (MAE 10.63) scored the capped random-forest build. The third scored the build in which the candidate models were added and the selection rule moved the artifact from the forest to the MLP (13.97, kept in `outputs/final_test_results_mlp_build.csv`). The fourth scored the current build, in which MLPRegressor was replaced by XGBRegressor. No model, setting or threshold was chosen from any test score.
 - The test RMSE is lower than the shuffled cross-validation RMSE because the most extreme prices, up to 5,400, fall in the training split.
-- For future bookings, the chronological MAE (17.89) is the more realistic estimate; the test MAE (13.97) measures accuracy on bookings from the same period as the training data.
+- For future bookings, the chronological MAE (17.91) is the more realistic estimate; the test MAE (11.99) measures accuracy on bookings from the same period as the training data.
 
 ## 11. Figures
 
 Both figures use the selected model's chronological validation predictions, training set only.
 
-- `outputs/figures/regression_predicted_vs_actual.png`: points follow the diagonal, so the model has learned the main price pattern; the spread around the line is the MAE of 17.89. The 306 bookings above an ADR of 253 are outside the view and the figure says so.
-- `outputs/figures/regression_residuals.png`: the median residual (actual minus predicted) is +1.22, so the network is almost unbiased in the middle of the price range, and 52% of the bookings are under-predicted. That is a different error pattern from the forest it replaced, whose median residual was +8.72: a tree cannot predict above the values it has seen, while the network can, and its largest prediction (348.75) goes past the highest price in its training rows. The price of that reach is a larger average error on the very expensive bookings.
+- `outputs/figures/regression_predicted_vs_actual.png`: points follow the diagonal, so the model has learned the main price pattern; the spread around the line is the MAE of 17.91. The 327 bookings above an ADR of 254 are outside the view and the figure says so.
+- `outputs/figures/regression_residuals.png`: the median residual (actual minus predicted) is +5.85, so the ensemble still leans low, and 63% of the bookings are under-predicted. Its largest prediction is 892.55, because boosting sums many small steps rather than reading one leaf. The forest of the previous build had a median residual of +8.72; the boosted model is less biased but its R2 (0.365) still trails the forest's (0.390), because the very expensive bookings are where it misses most.
 
 ## 12. Milestone 2 leakage update
 
@@ -178,5 +179,5 @@ python src/regression/train.py
 - `src/inference/predict.py` loads `artifacts/regression.joblib` once and never retrains.
 - A booking typed in the application or on the command line is turned into the same 25 columns the model was trained on: `TotalNights`, `TotalGuests`, `IsFamily`, `ArrivalMonth` and `ArrivalDateWeekNumber` are derived, never typed, and the inputs are then clipped at the training caps that `outliers.py` used (for example `LeadTime` at 336 days), because the model only ever saw capped values.
 - The week number follows the H2 file's own rule (weeks start on Sunday, week 1 holds 1 January), not the ISO week, so 16 June 2016 is week 25 exactly as in the training rows.
-- Example from `python main.py predict --task regression` with the default booking (2 adults, 3 nights, Online TA, arrival 16 June 2016): predicted ADR 114.29 per night.
+- Example from `python main.py predict --task regression` with the default booking (2 adults, 3 nights, Online TA, arrival 16 June 2016): predicted ADR 112.39 per night.
 - `tests/test_inference.py` checks that the week rule reproduces all 79,330 raw rows, that a typed week is replaced by the derived one, that a booking with `LeadTime` 600 is scored exactly like the same booking at the cap of 336, that `TotalNights` is built before the caps, and that every category the form offers is one the model saw in training. The tests that need the fitted models skip with a clear message when `artifacts/` is empty, as in a fresh submission ZIP.

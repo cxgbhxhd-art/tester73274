@@ -80,15 +80,19 @@ def default_row(X: pd.DataFrame) -> dict:
 
 
 def regression_scores():
-    """The selected regression model's scores, read from the team's results table."""
+    """The selected regression model's scores, read from the team's results table.
+
+    The row is the one `src/regression/models.py::ranked_tuned` picks, which is the row
+    `src/regression/train.py` deploys: config.yaml's rule (lowest tuned MAE, with its tie-band),
+    not simply the lowest MAE row in the file, which can belong to a model the pipeline no
+    longer runs.
+    """
     path = REPO_ROOT / "outputs" / "results_regression.csv"
     if not path.exists():
         return {}, None
-    table = pd.read_csv(path)
-    tuned = table[table["stage"] == "tuned"].sort_values("mae")
-    if tuned.empty:
-        return {}, None
-    best = tuned.iloc[0]
+    from src.regression.models import ranked_tuned
+
+    best, _, _ = ranked_tuned()
     return (
         {"mae": float(best["mae"]), "rmse": float(best["rmse"]), "r2": float(best["r2"]),
          "cv": str(best["cv"])},

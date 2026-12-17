@@ -8,9 +8,9 @@ import pandas as pd
 from sklearn.base import clone
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.linear_model import LinearRegression
-from sklearn.neural_network import MLPRegressor
 from sklearn.pipeline import Pipeline
 from sklearn.tree import DecisionTreeRegressor
+from xgboost import XGBRegressor
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
@@ -33,8 +33,8 @@ def model_names(config=None):
 def make_estimator(name, seed):
     """One untuned estimator. Every setting is the library default except where a comment says otherwise.
 
-    `n_jobs=-1` only uses the machine's cores and `max_iter` is raised only so the solver
-    converges; neither is tuning.
+    `n_jobs=-1` only uses the machine's cores and `verbosity=0` only silences XGBoost's training
+    log; neither is tuning.
     """
     if name == "LinearRegression":
         return LinearRegression()
@@ -42,8 +42,8 @@ def make_estimator(name, seed):
         return DecisionTreeRegressor(random_state=seed)
     if name == "RandomForestRegressor":
         return RandomForestRegressor(random_state=seed, n_jobs=-1)
-    if name == "MLPRegressor":
-        return MLPRegressor(random_state=seed, max_iter=400)
+    if name == "XGBRegressor":
+        return XGBRegressor(random_state=seed, n_jobs=-1, verbosity=0)
     raise ValueError(f"Unknown regression model: {name}")
 
 
@@ -89,7 +89,8 @@ def evaluate(pipeline, X, y, folds):
 
 # Models whose score depends on a random initialisation and on the optimizer stopping, not only
 # on the seed and the data. They are the last choice when the rule below cannot separate two rows.
-STOCHASTIC_MODELS = {"MLPRegressor"}
+# MLPRegressor was the only member; it left the model set on 17 Dec 2026, so nothing is listed now.
+STOCHASTIC_MODELS = set()
 
 
 def ranked_tuned(config=None):

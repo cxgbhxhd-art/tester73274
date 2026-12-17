@@ -103,36 +103,35 @@ test split does, and they land on the test level, so the gap is explained by the
 
 | Model | Chronological CV | Shuffled CV (train) | Locked test |
 | --- | --- | --- | --- |
-| MLPRegressor (current build) | MAE 17.89, R2 0.425 | MAE 13.82, R2 0.519 | MAE 13.97, R2 0.744 |
+| XGBRegressor (current build) | MAE 17.91, R2 0.365 | MAE 11.83, R2 0.533 | MAE 11.99, R2 0.753 |
 | RandomForestRegressor (previous build) | MAE 18.62, R2 0.390 | MAE 10.69, R2 0.542 | MAE 10.63, R2 0.691 |
 | RandomForestClassifier | F1 0.599, ROC-AUC 0.784 | F1 0.676, ROC-AUC 0.858 | F1 0.680, ROC-AUC 0.865 |
 
-For both regression builds the shuffled rows land on the test level (MLP 13.82 against 13.97, forest
-10.69 against 10.63), so the gap between chronological CV and the test split comes from the split
-type. The test R2 is higher than the shuffled R2 in both cases because the most extreme training
+For both regression builds the shuffled rows land on the test level (XGBRegressor 11.83 against
+11.99, forest 10.69 against 10.63), so the gap between chronological CV and the test split comes from
+the split type. The test R2 is higher than the shuffled R2 in both cases because the most extreme training
 prices (two bookings above 500, the largest 5,400) inflate the squared errors inside the training
 folds, while the highest ADR in the test split is 375.5.
 
 The two regression builds disagree on the test split in a way the CV rows already show: the forest's
-shuffled MAE (10.69) is well below the MLP's (13.82), so the forest is better whenever periods are
-mixed, while on the chronological folds the MLP is ahead by 0.73 MAE. The selection rule reads the
-chronological folds, which is why the MLP is deployed; the report says so plainly rather than
-switching models after seeing the test rows.
+shuffled MAE (10.69) is below XGBRegressor's (11.83), so the forest is better whenever periods are
+mixed, while on the chronological folds the boosted model is ahead by 0.72 MAE. The selection rule
+reads the chronological folds, which is why XGBRegressor is deployed; the report says so plainly
+rather than switching models after seeing the test rows.
 
-### 8.3 The three final-test runs
+### 8.3 The four final-test runs
 
 | Run | File | Artifacts scored | Regression MAE | Classification F1 |
 | --- | --- | --- | --- | --- |
 | First | `outputs/final_test_results_previous_build.csv` | an earlier build, fitted on the training rows before the outlier caps | 10.6207 | 0.6804 |
 | Second | `outputs/final_test_results_rf_build.csv` | the capped random-forest build, the one the application served before the candidate models were added | 10.6350 | 0.6800 |
-| Third (current) | `outputs/final_test_results.csv` | the current build: the regression artifact moved to the MLP, the classification artifact is unchanged | 13.9671 | 0.6800 |
+| Third | `outputs/final_test_results_mlp_build.csv` | the build in which the candidate models were added and the selection rule moved the regression artifact to the MLP | 13.9671 | 0.6800 |
+| Fourth (current) | `outputs/final_test_results.csv` | the current build: MLPRegressor replaced by XGBRegressor in the regression set, the classification artifact unchanged | 11.9850 | 0.6800 |
 
-Each run was needed because the artifacts changed: the first described models fitted before the
-outlier caps, the second described the capped build, and the third describes the build in which the
-candidate models were added and the selection rule moved the regression artifact from the forest to
-the MLP. No model, setting, threshold or feature was chosen from any of the three results, and the
-classification numbers are identical in the second and third runs because that artifact did not
-change. `final_test.py` still refuses to score the same build twice, and every file is kept.
+Each run was needed because the artifacts changed. No model, setting, threshold or feature was chosen
+from any of the four results, and the classification numbers are identical in the last three runs
+because that artifact did not change. `final_test.py` still refuses to score the same build twice,
+and every file is kept.
 
 ### 8.4 Reruns and checks
 
@@ -154,7 +153,7 @@ change. `final_test.py` still refuses to score the same build twice, and every f
   artifact before the clustering profile needed it. The refitted models gave the same prediction
   for the default booking as the committed ones (ADR 115.52, cancellation probability 0.1714,
   cluster 2). That run deployed the random forest; with the current build the same booking gives
-  ADR 114.29, cancellation probability 0.1714 and cluster 2. `final_test.py` then correctly refused to reuse the committed test results for the new
+  ADR 112.39, cancellation probability 0.1714 and cluster 2. `final_test.py` then correctly refused to reuse the committed test results for the new
   build, and pytest showed 21 passed and 1 skipped (that same stamp check).
 
 ### 8.5 Problems found and fixed in the final review
@@ -190,7 +189,7 @@ three models per task plus the single best new candidate for each task:
 
 | Task | Models in the pipeline |
 | --- | --- |
-| Regression | LinearRegression, DecisionTreeRegressor, RandomForestRegressor, MLPRegressor |
+| Regression | LinearRegression, DecisionTreeRegressor, RandomForestRegressor, XGBRegressor |
 | Classification | LogisticRegression, DecisionTreeClassifier, RandomForestClassifier, XGBClassifier |
 
 `outputs/results_<task>.csv` is the recorder's log and keeps a row for every model that was ever
@@ -204,10 +203,12 @@ Decisions this addition forced, all recorded where they are made:
   tuned regression rows landed 0.011 MAE apart, which a 5-fold CV cannot separate. `config.yaml`
   records the rule (tie band 0.05 MAE, then RMSE, then a preference for a model that trains
   deterministically) and `src/regression/models.py::ranked_tuned` implements it, so the artifact and
-  the documents cannot disagree. In the final four-model set the rule is not reached: MLPRegressor
-  leads the next regression row by 0.73 MAE.
-- **The deployed regression model changed**, from the tuned random forest to the tuned MLP, because
-  the rule reads the chronological folds. On the locked test split the forest has the lower MAE and
-  the MLP the lower RMSE and the higher R2; the report records that, and the choice was not revisited
-  after the test was scored.
+  the documents cannot disagree. In the final four-model set the rule is not reached: XGBRegressor
+  leads the next regression row by 0.72 MAE.
+- **The deployed regression model changed twice.** It moved from the tuned random forest to the
+tuned MLP when the candidate models were added, and then to XGBRegressor on 17 Dec 2026, when the
+MLP was removed from the set on request; both moves follow the rule reading the chronological
+folds. On the locked test split the forest has the lower MAE and the boosted model the lower RMSE
+and the higher R2; the report records that, and the choice was not revisited after the test was
+scored.
 - **The deployed classifier did not change.** The tuned random forest still has the highest F1.
