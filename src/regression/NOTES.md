@@ -122,15 +122,17 @@ Selected model: **RandomForestRegressor, tuned** (`n_estimators` 100, `max_depth
 
 ### Final test result
 
-The selected model was scored once on the locked test split (10,214 rows) by the team's `src/evaluation/final_test.py`; the result is in `outputs/final_test_results.csv`.
+The deployed model is scored on the locked test split (10,214 rows) by the team's `src/evaluation/final_test.py`; the result is in `outputs/final_test_results.csv`, together with the `fitted_at` stamp of the artifacts it scored.
 
 | Model | Test rows | MAE | RMSE | R2 |
 |---|---|---|---|---|
-| RandomForestRegressor (tuned) | 10,214 | 10.62 | 22.12 | 0.690 |
+| RandomForestRegressor (tuned) | 10,214 | 10.63 | 22.10 | 0.691 |
+
+- Why this table changed: the first test run (MAE 10.62, RMSE 22.12, R2 0.690) scored an earlier build of `artifacts/regression.joblib` that had been fitted on the training rows before the outlier caps were applied. The artifact was then refitted on the capped `X_train.csv`, the same data every cross-validation score in this file uses, so the test numbers above are for the model the application actually serves. The model, its settings and the selection rule did not change between the two runs, and nothing was chosen from either test score.
 
 - The test scores are much better than the chronological cross-validation (MAE 18.62, R2 0.390). The test split is random, so test bookings come from the same months as the training bookings, while chronological validation always predicts later months. Scoring the same model with shuffled 5-fold cross-validation on the training set gives MAE 10.69, which matches the test MAE, so the gap comes from the split type, not from leakage.
-- The test RMSE (22.12) is lower than the shuffled cross-validation RMSE (32.12) because the most extreme prices, up to 5,400, fall in the training split.
-- For future bookings, the chronological MAE of 18.62 is the more realistic estimate; the test MAE of 10.62 measures accuracy on bookings from the same period as the training data.
+- The test RMSE (22.10) is lower than the shuffled cross-validation RMSE (32.12) because the most extreme prices, up to 5,400, fall in the training split.
+- For future bookings, the chronological MAE of 18.62 is the more realistic estimate; the test MAE of 10.63 measures accuracy on bookings from the same period as the training data.
 
 ## 11. Figures
 
@@ -143,7 +145,7 @@ Both figures use the selected model's chronological validation predictions, trai
 
 - Fixed: inside cross-validation, a model is never trained on bookings made after the ones it is scored on. A repeat guest can still appear in both parts, but only the realistic way round: their earlier bookings (and `IsRepeatedGuest`, `PreviousCancellations`) help predict their later ones, never the reverse.
 - Unchanged and still in place: `ADR` is only the target; `BookingChanges`, `DaysInWaitingList` and `AssignedRoomType` stay out; the preprocessor is fitted inside each fold; the tuning search uses training rows only, so the test set plays no part in choosing settings or the model.
-- Remaining limitations, both from shared team steps used by every task: the team's shared `outliers.py` step computes the outlier caps on the whole training split before cross-validation (very small effect, `ADR` is never capped); the team's shared random train/test split in `split.py` means the final test score (MAE 10.62) is optimistic for future bookings; section 10 explains the gap.
+- Remaining limitations, both from shared team steps used by every task: the team's shared `outliers.py` step computes the outlier caps on the whole training split before cross-validation (very small effect, `ADR` is never capped); the team's shared random train/test split in `split.py` means the final test score (MAE 10.63) is optimistic for future bookings; section 10 explains the gap.
 
 ## 13. How to run (Milestone 2)
 
@@ -157,3 +159,11 @@ python src/regression/train.py
 ```
 
 `baseline.py` and `tune.py` write `outputs/results_regression.csv` and `outputs/tuning/regression_<model>.json`; `plots.py` writes the two figures; `train.py` writes `artifacts/regression.joblib`.
+
+## 14. Using the saved model on a new booking
+
+- `src/inference/predict.py` loads `artifacts/regression.joblib` once and never retrains.
+- A booking typed in the application or on the command line is turned into the same 25 columns the model was trained on: `TotalNights`, `TotalGuests`, `IsFamily`, `ArrivalMonth` and `ArrivalDateWeekNumber` are derived, never typed, and the inputs are then clipped at the training caps that `outliers.py` used (for example `LeadTime` at 336 days), because the model only ever saw capped values.
+- The week number follows the H2 file's own rule (weeks start on Sunday, week 1 holds 1 January), not the ISO week, so 16 June 2016 is week 25 exactly as in the training rows.
+- Example from `python main.py predict --task regression` with the default booking (2 adults, 3 nights, Online TA, arrival 16 June 2016): predicted ADR 115.52 per night.
+- `tests/test_inference.py` checks that the week rule reproduces all 79,330 raw rows, that a typed week is replaced by the derived one, that a booking with `LeadTime` 600 is scored exactly like the same booking at the cap of 336, that `TotalNights` is built before the caps, and that every category the form offers is one the model saw in training. The tests that need the fitted models skip with a clear message when `artifacts/` is empty, as in a fresh submission ZIP.
