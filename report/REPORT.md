@@ -98,6 +98,39 @@ Indirect leakage and how it is blocked:
   `outliers.py`, `audit.py`, the self-check in `pipeline.py` and `final_test.py` name the test files).
   All 8 pass.
 
+## 5. Task A: ADR regression
+
+Inputs: the 25 columns known at confirmation (`DaysInWaitingList` dropped). Target: `ADR` from
+`data/y_adr_train.csv`.
+
+| Model | Search space | Tried |
+|---|---|---|
+| LinearRegression | `fit_intercept`, `positive` | 4 of 4 |
+| DecisionTreeRegressor | `max_depth`, `min_samples_leaf`, `min_samples_split`, `max_features` | 25 of 210 |
+| RandomForestRegressor | `n_estimators`, `max_depth`, `min_samples_leaf`, `max_features` | 12 of 144 |
+
+| Model | Stage | MAE | RMSE | R2 |
+|---|---|---|---|---|
+| LinearRegression | baseline | 22.28 | 39.37 | 0.325 |
+| LinearRegression | tuned | 22.28 | 39.37 | 0.325 |
+| DecisionTreeRegressor | baseline | 24.11 | 43.75 | 0.167 |
+| DecisionTreeRegressor | tuned | 21.02 | 40.24 | 0.295 |
+| RandomForestRegressor | baseline | 19.31 | 39.60 | 0.317 |
+| RandomForestRegressor | tuned | 18.62 | 37.42 | 0.390 |
+
+- Tuning found the linear defaults already best. It helped the tree most (MAE 24.11 to 21.02) by
+  limiting leaf size so the tree stops memorising bookings.
+- Selected: tuned RandomForestRegressor (`max_features` 0.5, 100 trees, unlimited depth). It has
+  the lowest MAE and also the lowest RMSE and highest R2.
+- RMSE is about twice MAE: a few very high prices produce large errors.
+- Residuals (`outputs/figures/regression_residuals.png`) have a median of +8.72: prices rise over
+  time and a forest trained on earlier bookings cannot predict above what it has seen, so it lags
+  behind later prices.
+- Test result (deployed model, 10,214 bookings): MAE 10.63, RMSE 22.10, R2 0.691. It is better
+  than the CV score because the random test split mixes the same months as the training data,
+  while every chronological fold predicts later bookings; shuffled CV on the training split gives
+  MAE 10.69 (`outputs/split_gap.csv`).
+
 ## 7. PCA and LDA
 
 `src/features/dimred.py` fits PCA on the preprocessed training matrix of the 25 model columns
