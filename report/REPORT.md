@@ -98,6 +98,22 @@ Indirect leakage and how it is blocked:
   `outliers.py`, `audit.py`, the self-check in `pipeline.py` and `final_test.py` name the test files).
   All 8 pass.
 
+## 4. Experimental protocol
+
+- Seed 42 everywhere (`config.yaml`); 5 chronological folds from `TimeSeriesSplit` over booking
+  days. The first block of bookings is only ever training data, so 38,606 of the 40,852 rows are
+  scored. Metrics are computed once on all pooled validation predictions.
+- Shared metrics (`src/evaluation/metrics.py`): MAE, MSE, RMSE, R2 for regression; accuracy,
+  precision, recall and F1 for the cancellation class, ROC-AUC, PR-AUC and the confusion matrix for
+  classification.
+- Shared recorder (`src/evaluation/record.py`): every baseline and tuned row is written to
+  `outputs/results_<task>.csv` with its settings, CV description and total fit time.
+- Tuning (`src/tuning/search.py`): `RandomizedSearchCV` on the same chronological folds, the
+  scoring and selection rule read from `config.yaml` (regression: minimise MAE; classification:
+  maximise F1). Every search writes all tried settings and scores to `outputs/tuning/`.
+- Baseline means library defaults (plus `max_iter=1000` so logistic regression converges); tuned
+  means the best setting of the search, refitted and scored on the same folds as the baseline.
+
 ## 5. Task A: ADR regression
 
 Inputs: the 25 columns known at confirmation (`DaysInWaitingList` dropped). Target: `ADR` from
@@ -230,6 +246,37 @@ nothing, five give interpretable segments (`outputs/clusters_profile.csv`):
 On the 10,214 held-out bookings the deployed model gives silhouette 0.2304 and Davies-Bouldin
 1.3754 against 0.2329 and 1.3741 on training, and every cluster share moves by less than one point.
 
+## 9. Model selection and final test
+
+Selection rules are fixed in `config.yaml` before any test score exists: lowest tuned CV MAE for
+regression, highest tuned CV F1 for classification. Both choices are random forests, and both also
+lead on the secondary metrics, so the choice does not depend on the metric.
+
+`src/inference/fit_artifacts.py` fits the selected pipelines on all 40,852 training rows and saves
+them with their metadata. `src/evaluation/final_test.py` scores exactly those files on the 10,214
+locked test rows:
+
+| Model | Chronological CV | Shuffled CV on train | Locked test |
+|---|---|---|---|
+| RandomForestRegressor | MAE 18.62, R2 0.390 | MAE 10.69, R2 0.542 | MAE 10.63, RMSE 22.10, R2 0.691 |
+| RandomForestClassifier | F1 0.599, ROC-AUC 0.784 | F1 0.676, ROC-AUC 0.858 | F1 0.680, ROC-AUC 0.865 |
+
+The test scores are better than chronological CV because the test split is random: test bookings
+come from the same months as training bookings, while every chronological fold predicts later
+bookings from earlier ones. Shuffled CV on the training split (`src/evaluation/split_gap.py`) lands
+on the test level, so the gap comes from the split type, not from leakage. For bookings in a future
+period the chronological numbers are the realistic estimate.
+
+`final_test.py` stamps its results with the artifacts' `fitted_at` and refuses to score the same
+build twice, so a test number always belongs to the model the application serves.
+
+Integrity note: the test split was scored twice in total. The first run scored an earlier build
+of the artifacts that had been fitted before the outlier caps were applied (regression MAE 10.6207,
+classification F1 0.6804); it is kept unchanged in `outputs/final_test_results_previous_build.csv`.
+The artifacts were then refitted on the capped training data that every CV score uses, and the table
+above is the single run on that deployed build. No model, setting, threshold or feature was changed
+between the runs or chosen from either result, and no further run will be made.
+
 ## 10. The application
 
 `python main.py app` starts the Streamlit interface (`src/app/app.py`). It loads the saved
@@ -245,3 +292,42 @@ family flag instead of asking for them, and clips inputs at the training caps, s
 is prepared exactly like a training row. A missing file produces a message naming the command that
 creates it, so the application also opens on a fresh ZIP before the models are fitted.
 `tests/test_app.py` opens every page and submits every example booking.
+
+## 11. Command line and reproducibility
+
+`main.py` exposes `analyze`, `train`, `tune`, `evaluate`, `compare`, `audit`, `final-test`,
+`cluster`, `predict`, `fit-artifacts` and `app`; the README lists each with an example. All
+dependencies are pinned in `requirements.txt`, the seed is 42, and the README gives the 26 steps
+that rebuild every table and artifact from `data/H2.csv`. In the final review the whole sequence was
+rerun from scratch and every committed table reproduced to the printed decimals (only timings
+changed). A submission ZIP, which has no fitted models, was also run from an empty folder with
+`python main.py train --task all`, which fits the K-Means artifact before the clustering profile
+needs it. 22 pytest tests pass with the models; without them the 7 model-dependent tests skip.
+
+## 12. Team contributions
+
+| Member | GitHub | Main contributions |
+|---|---|---|
+| Youssef Amr | Eng-Youssef-Amr-Abdelrahman | regression baseline, three models, tuning, figures and artifact; the shared results recorder `record.py`; smoke and inference tests |
+| Youssef Elnaggar | Yousef-Elnaggar | classification baseline, three models, tuning, figures and artifact; interpretation of the final test |
+| Mohamed Fawzy | hsjsbsbsbbsgg | clustering (K-Means, agglomerative, GMM, comparison, profiles, PCA view, K-Means artifact); the Streamlit application and its tests; the first CLI entry point |
+| Ziad | Zeyad-Ibrahem | shared metrics module, `run_search` tuning engine, `config.yaml`, CLI integration, clustering comparison table, `final_test.py`, split-gap analysis, coordination notes, README |
+| Mohamed Bassam | Mohamedbassam25 | repository and data pipeline, shared preprocessor, leakage audit, PCA and LDA, supervised comparison tables, inference module and artifact fitting |
+
+Each member's commits are in the repository history under their own GitHub account.
+
+## 13. Limitations
+
+- The train/test split is random, so one returning guest can appear on both sides and the test
+  scores are optimistic for future bookings; the chronological CV scores are the honest estimate.
+- The outlier caps are computed on the whole training split before cross-validation, so validation
+  rows had a very small influence on six count columns (`ADR` is never capped).
+- Deduplication keeps the first row of the 200 feature patterns that occur with both outcomes.
+- Random search tried 12 to 25 settings for the larger spaces, so the best forest is the best of a
+  sample, not a guaranteed optimum. Some best settings sit on the edge of their grid (for example
+  `n_estimators` = 300 and the tree's `min_samples_leaf` = 50 in classification), so larger values
+  were never tried.
+- The cancellation probability comes from a class-balanced forest and works as a risk ranking, not
+  a calibrated probability; the 0.5 threshold was not optimised.
+- `ArrivalDateYear` is an input, so the models learn the price level of 2015 to 2017 and would need
+  retraining for later years.
