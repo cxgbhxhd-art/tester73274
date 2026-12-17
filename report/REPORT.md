@@ -228,6 +228,8 @@ sample, `src/clustering/kmeans_sample_check.py` also scores K-Means on the same 
 eligible setting is k = 2 at 0.2614. On identical rows the best settings are ward 0.2702, K-Means
 0.2614 and GMM 0.2611, within 0.01 of each other, so no algorithm is declared the winner.
 
+The dendrogram for the ward solution on the 5,000 sampled bookings is saved at `outputs/figures/clusters_dendrogram.png`; it is truncated to the last 30 merges and labels each leaf with the number of bookings it holds, so the split into two large branches at the top and the long stays that separate last are both readable.
+
 Deployed segmentation: K-Means with k = 5 on all training rows. Silhouette is highest at k = 2 and
 then flat, so it cannot pick k; the inertia drop is 10.7% from 4 to 5 and 9.7% from 5 to 6, and
 k = 7, 8 and 9 have a cluster under 1%. Two clusters split the data in half and describe
